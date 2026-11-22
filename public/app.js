@@ -2558,35 +2558,26 @@ let portfolioTurnstileWidgetId = "";
 
 const MODE_ROUTE_MAP = {
   home: "/",
-  screen: "/screen",
   podcast: "/podcast",
   help: "/about",
   service: "/service",
   privacy: "/privacy",
   refund: "/refund",
   disclaimer: "/disclaimer",
-  market: "/market",
-  institutional: "/institutional",
 };
 const ROUTE_MODE_MAP = new Map(
   Object.entries(MODE_ROUTE_MAP).map(([mode, path]) => [path, mode]),
 );
-ROUTE_MODE_MAP.set("/screener", "screen");
-ROUTE_MODE_MAP.set("/stock", "market");
-ROUTE_MODE_MAP.set("/rank", "institutional");
-ROUTE_MODE_MAP.set("/ranking", "institutional");
 ROUTE_MODE_MAP.set("/help", "help");
 
 const MODE_TITLE_MAP = {
   home: "最新一集",
-  screen: "選股",
   podcast: "所有集數",
+  help: "使用說明與關於本站",
   service: "服務條款",
   privacy: "隱私權政策",
-  refund: "退換貨政策",
+  refund: "退款與取消政策",
   disclaimer: "免責聲明",
-  market: "市場總覽",
-  institutional: "法人籌碼",
 };
 const LEGAL_MODES = ["service", "privacy", "refund", "disclaimer"];
 let currentMode = "home";
@@ -6348,22 +6339,19 @@ function stopMarketRefresh() {
 
 function startMarketRefresh(mode) {
   stopMarketRefresh();
-  if (!["market", "institutional", "screen", "futures"].includes(mode)) return;
+  if (!["futures"].includes(mode)) return;
   marketRefreshTimer = setInterval(() => {
     refreshMarketData(mode, { reason: "hourly" }).catch(() => {});
   }, MARKET_REFRESH_MS);
 }
 
 async function refreshMarketData(mode = currentMode, { reason = "manual" } = {}) {
-  if (!["market", "rank", "institutional", "screen", "futures"].includes(mode)) return;
+  if (!["futures"].includes(mode)) return;
   if (document.hidden || currentMode !== mode || marketRefreshInFlight) return;
   marketRefreshInFlight = true;
   try {
     resetMarketDataCache();
     lastMarketRefreshAt = Date.now();
-    if (mode === "market") await runMarket({ silent: true, forceRefresh: true, reason });
-    if (mode === "institutional") await runInstitutionalRadar({ silent: true, forceRefresh: true, reason });
-    if (mode === "screen") await runTechnicalScreen({ silent: true, forceRefresh: true, reason });
     if (mode === "futures") await runFutures({ silent: true, forceRefresh: true, reason });
   } finally {
     marketRefreshInFlight = false;
@@ -9583,7 +9571,6 @@ const HELP_PAGE_SECTIONS = [
       "按「PODCAST」會先看到最新單集與本集摘要。",
       "需要找舊內容時，切到「所有集數」，輸入 EP 或標題關鍵字搜尋。",
       "點開單集後，可閱讀摘要、內容提及個股與產業整理。",
-      "若要補充市場背景，再從單集內容前往市場總覽、法人籌碼或選股工具。",
     ],
     fields: [
       "單集標題、日期與摘要來自公開可取得的節目文字整理來源。",
@@ -9596,81 +9583,12 @@ const HELP_PAGE_SECTIONS = [
       "內容可能存在錯漏，請核對原始資料。",
     ],
   },
-  {
-    id: "market",
-    title: "市場總覽",
-    summary: "一次查看整體市場狀態，包含市場指標、產業分類、細產業與個股清單。",
-    steps: [
-      "按「市場總覽」。",
-      "先看四大指數，了解加權、櫃買、台指期與台指期全的方向。",
-      "再看類股漲跌，找出平均漲跌幅較強或較弱的產業。",
-      "接著看資金流向，了解成交金額集中在哪些產業。",
-      "最後可點產業分類與細產業查看個股清單，並依欄位排序。",
-    ],
-    fields: [
-      "四大指數會顯示名稱、指數、漲跌與漲跌幅，顏色採台灣市場習慣：紅色代表上漲，綠色代表下跌。",
-      "類股漲跌是依官方個股日行情計算產業平均漲跌幅與紅綠家數。",
-      "資金流向以產業成交金額占比呈現，讓你看到當天資金集中在哪些類股。",
-      "即時行情表格可依股票、股價、漲跌、漲跌幅、開盤、最高、最低、昨收、成交量排序。",
-      "類股淨買賣超排行位於市場指標與個股清單之間，可點類股展開成分股排序。",
-    ],
-    notes: [
-      "全市場資料量大，會定時重新抓取；如果切回頁面時資料太久，也會重新整理。",
-      "ETF 可在分類中排除，避免資金流向或產業清單被 ETF 影響。",
-      "市場總覽聚焦市場與類股；需要個股層級的法人觀察時請切到「法人籌碼」。",
-    ],
-  },
-  {
-    id: "institutional",
-    title: "法人籌碼",
-    summary: "集中查看大盤總覽、三大法人個股排行，以及外資與投信排行。",
-    steps: [
-      "按「法人籌碼」。",
-      "先看大盤總覽，確認加權指數、上市三大法人合計、漲跌家數與外資台指期淨部位。",
-      "再看三大法人買超與賣超排行，快速找出最近交易日的市場焦點。",
-      "最後往下看外資與投信排行，比對不同法人來源的個股方向。",
-    ],
-    fields: [
-      "大盤總覽使用收盤後官方日資料整理，不是盤中即時籌碼。",
-      "三大法人排行以最近可取得交易日資料計算，並排除 ETF。",
-      "三大法人買賣超金額以資料日收盤價估算，方便排序比較，不代表成交均價。",
-      "外資排行與投信排行依各自官方來源分開計算，上市與上櫃分開顯示。",
-    ],
-    notes: [
-      "若官方三大法人資料尚未更新到當日，排行會延用最近一個可取得的交易日。",
-      "張數排行與金額排行代表不同觀點；外資台指期淨部位也不能直接視為現貨方向。",
-    ],
-  },
-  {
-    id: "screen",
-    title: "選股",
-    summary: "不用輸入股票，直接用市場、產業與價格基準值區間篩出一批股票。",
-    steps: [
-      "按「選股」。",
-      "在條件列選擇市場範圍：上市、上櫃或上市櫃。",
-      "選擇產業；如果不確定產業，先保留全部產業。",
-      "選擇價格基準值區間，例如低於基準 0-15%、高於基準 0-15%，或保留全部區間。",
-      "調整條件後會自動更新，下方先顯示前 100 檔；可逐頁瀏覽研究結果。",
-    ],
-    fields: [
-      "股價是目前可取得的官方行情價格。",
-      "基準值使用股票頁同一套財務股價計算邏輯，不另外創造公式。",
-      "基準差代表目前股價與基準值的差距，差距越大表示價格離基準越遠。",
-      "區間會顯示收盤價低於或高於價格基準值的百分比範圍。",
-      "表格欄位可排序；手機版會改成較容易閱讀的資訊列卡片。",
-    ],
-    notes: [
-      "選股需要大量抓取財務與行情資料，第一次載入會比單檔股票慢。",
-      "如果某檔股票缺少必要財務資料，系統無法計算基準值時不會硬塞進錯誤區間。",
-    ],
-  },
 ];
 
 const HELP_QUICK_START = [
   "第一次使用：先從首頁的最新 Podcast 單集開始。",
   "想找過去內容：到「所有集數」搜尋 EP、標題或關鍵字。",
-  "需要補充個股資訊：從單集、市場總覽、法人籌碼或選股結果進入個股頁。",
-  "需要理解市場背景：再使用「市場總覽」、「法人籌碼」或「選股」。",
+  "需要補充個股資訊：從單集內容進入個股頁。",
   "內容與權利資訊請以原始來源為準。",
 ];
 
@@ -9678,9 +9596,6 @@ function renderHelpText(value) {
   const links = [
     ["最新一集", "/"],
     ["所有集數", "/podcast"],
-    ["市場總覽", "/market"],
-    ["法人籌碼", "/institutional"],
-    ["選股", "/screen"],
   ];
   let output = htmlEscape(value);
   links.forEach(([label, href]) => {
@@ -9722,11 +9637,6 @@ function renderHomePage(latestData = null, episodes = []) {
     : latestEpisode
       ? [{ episode: latestEpisode, title: latestTitle, date: latestDate, excerpt: latestExcerpt }]
       : [];
-  const tools = [
-    ["市場總覽", "/market", "以 TWSE 與 TPEx 官方行情整理市場指標、類股籌碼與個股清單。"],
-    ["法人籌碼", "/institutional", "以收盤後官方日資料整理法人流向，集中查看三大法人、外資與投信排行。"],
-    ["選股", "/screen", "依價格基準值與產業縮小研究範圍"],
-  ];
 
   resultSlot.innerHTML = `
     <div class="home-dashboard home-podcast-dashboard fade-up">
@@ -9775,23 +9685,6 @@ function renderHomePage(latestData = null, episodes = []) {
           `).join("") || `<a class="journey-step home-episode-link" href="/podcast"><span class="journey-copy"><b>前往所有集數</b><em>瀏覽 Podcast 內容</em></span><strong aria-hidden="true">↗</strong></a>`}
         </div>
         <a class="home-action-link home-all-episodes-link" href="/podcast">查看所有集數 <span aria-hidden="true">→</span></a>
-      </section>
-
-      <section class="journey-strip home-tools-section" aria-labelledby="homeToolsTitle">
-        <div class="home-section-head">
-          <span>延伸研究</span>
-          <h3 id="homeToolsTitle">節目之外，需要時再使用研究工具</h3>
-          <p>市場資料用來補充節目脈絡，不代表本站或節目的投資建議。</p>
-        </div>
-        <div class="home-tool-links">
-          ${tools.map(([title, href, body], index) => `
-            <a class="journey-step home-tool-link" href="${href}">
-              <span class="journey-index">0${index + 1}</span>
-              <span class="journey-copy"><small>研究工具</small><b>${htmlEscape(title)}</b><em>${htmlEscape(body)}</em></span>
-              <strong aria-hidden="true">↗</strong>
-            </a>
-          `).join("")}
-        </div>
       </section>
 
       <section class="home-reading-note home-editorial-note">
@@ -11939,7 +11832,7 @@ async function runInstitutionalRadar(options = {}) {
 
 function setMode(mode, options = {}) {
   const { syncHistory = true, replaceHistory = false, force = false } = options;
-  if (!["home", "screen", "market", "institutional", "podcast", "help", ...LEGAL_MODES].includes(mode)) mode = "home";
+  if (!["home", "podcast", "help", ...LEGAL_MODES].includes(mode)) mode = "home";
   if (syncHistory) syncBrowserPath(mode, replaceHistory);
   if (!force && currentMode === mode) {
     syncDocumentTitle(mode);
@@ -11962,35 +11855,27 @@ function setMode(mode, options = {}) {
   activeSuggestionIndex = -1;
   input.classList.remove("has-suggestions");
   if (searchPanel) {
-    searchPanel.querySelector("#screenCanvasPageHead")?.remove();
     searchPanel.className = "search-panel command-bar";
     searchPanel.classList.add(`command-bar-${mode}`);
-    searchPanel.classList.toggle("empty-command-bar", ["market", "institutional", "podcast", "portfolio", "help", ...LEGAL_MODES].includes(mode));
-    searchPanel.hidden = ["home", "market", "institutional", "podcast", "portfolio", "help", ...LEGAL_MODES].includes(mode);
-    if (mode === "screen") searchPanel.insertAdjacentHTML("afterbegin", '<header id="screenCanvasPageHead" class="canvas-page-head"><div><h1>選股</h1><p>依市場、產業與價格基準值區間建立研究清單。</p></div></header>');
+    searchPanel.classList.toggle("empty-command-bar", ["podcast", "portfolio", "help", ...LEGAL_MODES].includes(mode));
+    searchPanel.hidden = ["home", "podcast", "portfolio", "help", ...LEGAL_MODES].includes(mode);
   }
   searchPanel?.classList.toggle("warrant-search-layout", ["warrant", "strategy"].includes(mode));
   searchPanel?.classList.toggle("strategy-search-layout", mode === "strategy");
   if (warrantControls) warrantControls.hidden = !["warrant", "strategy"].includes(mode);
   if (strategyControls) strategyControls.hidden = mode !== "strategy";
-  if (screenControls) screenControls.hidden = mode !== "screen";
   if (futuresControls) futuresControls.hidden = mode !== "futures";
-  syncScreenChangeControls();
-  if (inputRow) inputRow.hidden = ["home", "market", "institutional", "screen", "futures", "portfolio", "podcast", "help", ...LEGAL_MODES].includes(mode);
+  if (inputRow) inputRow.hidden = ["home", "futures", "portfolio", "podcast", "help", ...LEGAL_MODES].includes(mode);
   input.placeholder = mode === "warrant"
     ? "權證代號或名稱：030012、71958U、台積電購…"
     : mode === "strategy"
       ? "輸入股票或 ETF：2330、台積電、0050…"
-      : mode === "screen"
-        ? "選股模式不需要輸入股票，請調整條件"
       : mode === "portfolio"
         ? "自選模式請在下方新增部位"
       : mode === "home"
         ? ""
       : "代號或名稱：2330、台積電、聯發科、0056…";
   brandHomeLink?.classList.toggle("active", mode === "home");
-  const marketGroupActive = mode === "market";
-  screenModeButton?.classList.toggle("active", mode === "screen");
   warrantModeButton?.classList.toggle("active", mode === "warrant");
   navStrategyModeButton?.classList.toggle("active", mode === "strategy");
   warrantLookupButton?.classList.toggle("active", mode === "warrant");
@@ -11999,7 +11884,6 @@ function setMode(mode, options = {}) {
   navFuturesAliasButton?.classList.toggle("active", mode === "futures");
   portfolioModeButton?.classList.toggle("active", mode === "portfolio");
   podcastModeButton?.classList.toggle("active", mode === "podcast");
-  marketModeButton?.classList.toggle("active", marketGroupActive);
   helpModeButton?.classList.toggle("active", mode === "help");
   document.querySelectorAll("[data-mode-link]").forEach((link) => {
     const linkMode = link.getAttribute("data-mode-link");
@@ -12007,8 +11891,6 @@ function setMode(mode, options = {}) {
     link.classList.toggle("active", active);
     link.setAttribute("aria-current", active ? "page" : "false");
   });
-  screenModeButton?.setAttribute("aria-selected", mode === "screen" ? "true" : "false");
-  warrantModeButton?.setAttribute("aria-selected", mode === "warrant" ? "true" : "false");
   navStrategyModeButton?.setAttribute("aria-selected", mode === "strategy" ? "true" : "false");
   warrantLookupButton?.setAttribute("aria-pressed", mode === "warrant" ? "true" : "false");
   strategyModeButton?.setAttribute("aria-pressed", mode === "strategy" ? "true" : "false");
@@ -12016,7 +11898,6 @@ function setMode(mode, options = {}) {
   navFuturesAliasButton?.setAttribute("aria-selected", mode === "futures" ? "true" : "false");
   portfolioModeButton?.setAttribute("aria-selected", mode === "portfolio" ? "true" : "false");
   podcastModeButton?.setAttribute("aria-selected", mode === "podcast" ? "true" : "false");
-  marketModeButton?.setAttribute("aria-selected", marketGroupActive ? "true" : "false");
   helpModeButton?.setAttribute("aria-selected", mode === "help" ? "true" : "false");
   document.querySelectorAll("[data-nav-modes]").forEach((group) => {
     const modes = String(group.dataset.navModes || "").split(/\s+/).filter(Boolean);
@@ -12031,10 +11912,7 @@ function setMode(mode, options = {}) {
   syncDocumentTitle(mode);
   setLoading(false);
   if (mode === "home") runHome();
-  else if (mode === "market") runMarket();
-  else if (mode === "institutional") runInstitutionalRadar();
   else if (mode === "futures") runFutures();
-  else if (mode === "screen") runTechnicalScreen();
   else if (mode === "portfolio") renderPortfolioPage();
   else if (mode === "podcast") runPodcast();
   else if (mode === "service") renderServicePage();
@@ -12108,7 +11986,6 @@ window.addEventListener("keydown", (event) => {
 window.addEventListener("pageshow", closeSiteNav);
 
 bindModeLink(brandHomeCoreLink, "home");
-bindModeLink(screenModeButton, "screen");
 bindModeLink(warrantModeButton, "warrant");
 bindModeLink(navStrategyModeButton, "strategy");
 bindModeLink(warrantLookupButton, "warrant");
@@ -12117,7 +11994,6 @@ bindModeLink(futuresModeButton, "futures");
 bindModeLink(navFuturesAliasButton, "futures");
 bindModeLink(portfolioModeButton, "portfolio");
 bindModeLink(podcastModeButton, "podcast");
-bindModeLink(marketModeButton, "market");
 bindModeLink(helpModeButton, "help");
 
 document.querySelectorAll("[data-mode-link]").forEach((link) => {

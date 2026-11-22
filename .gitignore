@@ -18,3 +18,5 @@ test-results/
 *.db
 .DS_Store
 Thumbs.db
+
+.playwright-mcp/

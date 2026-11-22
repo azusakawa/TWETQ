@@ -12,9 +12,9 @@
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="mobile-web-app-capable" content="yes" />
     <link rel="stylesheet" href="/tokens.css?v=20260726-mobile-style-v1" />
-    <link rel="stylesheet" href="/lofi.css?v=20261116-local-v1" />
+    <link rel="stylesheet" href="/lofi.css?v=20261118-nav-v1" />
     <link id="bootstrapCoreStyles" rel="stylesheet" href="/vendor/bootstrap-twetq.min.css?v=20260819-bootstrap-production-v1" media="not all" />
-    <script src="/bootstrap-loader.js?v=20261116-local-v1"></script>
+    <script src="/bootstrap-loader.js?v=20261118-nav-v1"></script>
   </head>
   <body data-mode="home">
     <div id="vueApp">
@@ -36,9 +36,6 @@
           <nav id="desktopNavBar" class="desktop-nav-bar" aria-label="快速分頁">
             <a class="desktop-nav-item" href="/" data-mode-link="home">最新一集</a>
             <a class="desktop-nav-item" href="/podcast" data-mode-link="podcast">所有集數</a>
-            <a class="desktop-nav-item" href="/market" data-mode-link="market" data-research-nav>市場總覽</a>
-            <a class="desktop-nav-item" href="/institutional" data-mode-link="institutional" data-research-nav>法人籌碼</a>
-            <a class="desktop-nav-item" href="/screen" data-mode-link="screen" data-research-nav>選股</a>
           </nav>
 
           <button id="navToggleButton" class="nav-toggle" type="button" aria-controls="siteNavDrawer" aria-expanded="false">
@@ -58,10 +55,6 @@
             <div class="mode-switch nav-catalog" role="tablist" aria-label="主要功能分頁">
               <a class="mode-button nav-group-main" href="/" data-mode-link="home" role="tab" aria-selected="false">最新一集</a>
               <a id="podcastModeButton" class="mode-button nav-group-main" href="/podcast" data-mode-link="podcast" role="tab" aria-selected="false">所有集數</a>
-              <span class="site-nav-kicker">研究工具</span>
-              <a id="marketModeButton" class="mode-button nav-group-main" href="/market" data-mode-link="market" role="tab" aria-selected="false">市場總覽</a>
-              <a id="institutionalModeButton" class="mode-button nav-group-main" href="/institutional" data-mode-link="institutional" role="tab" aria-selected="false">法人籌碼</a>
-              <a id="screenModeButton" class="mode-button nav-group-main" href="/screen" data-mode-link="screen" role="tab" aria-selected="false">選股</a>
             </div>
           </nav>
         </header>
@@ -140,51 +133,6 @@
             </div>
           </div>
 
-          <div id="screenControls" class="screen-controls screen-controls-simple" hidden>
-            <div class="screen-control-group">
-              <div class="strategy-control-title">市場</div>
-              <label>
-                <span>範圍</span>
-                <select id="screenMarket">
-                  <option value="all">上市櫃合併</option>
-                  <option value="listed">只看上市</option>
-                  <option value="otc">只看上櫃</option>
-                </select>
-              </label>
-              <label>
-                <span>產業</span>
-                <select id="screenIndustry">
-                  <option value="">全部產業</option>
-                </select>
-              </label>
-            </div>
-
-            <div class="screen-control-group screen-change-group">
-              <div class="strategy-control-title">價格基準值區間</div>
-              <label>
-                <span>區間</span>
-                <select id="screenBand">
-                  <option value="all">全部區間</option>
-                  <option value="below">低於基準 15% 以上</option>
-                  <option value="head">低於基準 0-15%</option>
-                  <option value="body">高於基準 0-15%</option>
-                  <option value="tail">高於基準 15-30%</option>
-                  <option value="bone">高於基準 30-100%</option>
-                  <option value="crazy">高於基準 100-900%</option>
-                  <option value="outlier">超出模型範圍</option>
-                </select>
-              </label>
-            </div>
-
-            <div class="screen-control-group screen-keyword-group">
-              <div class="strategy-control-title">快速縮小</div>
-              <label>
-                <span>股票代號或名稱</span>
-                <input id="screenKeyword" type="search" autocomplete="off" placeholder="例如 2330 或台積電" />
-              </label>
-            </div>
-          </div>
-
           <div id="futuresControls" class="screen-controls futures-controls" hidden>
             <div class="screen-control-group">
               <div class="strategy-control-title">期貨篩選</div>
@@ -245,8 +193,8 @@
     </div>
 
     <script src="/vendor/vue.global.prod.js?v=3.5.40"></script>
-    <script src="/vue-shell.js?v=20261116-local-v1"></script>
+    <script src="/vue-shell.js?v=20261118-nav-v1"></script>
     <script src="https://unpkg.com/lightweight-charts@5.2.0/dist/lightweight-charts.standalone.production.js"></script>
-    <script src="/app.js?v=20261116-local-v1"></script>
+    <script src="/app.js?v=20261118-nav-v1"></script>
   </body>
 </html>

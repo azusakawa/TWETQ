@@ -12,7 +12,7 @@
       location.reload();
     });
     window.addEventListener("load", () => navigator.serviceWorker
-      .register("/sw.js?v=20261116-local-v1", { updateViaCache: "none" })
+      .register("/sw.js?v=20261118-nav-v1", { updateViaCache: "none" })
       .then((registration) => registration.update())
       .catch(() => {}));
   }
@@ -23,13 +23,6 @@
 
   const routeModes = new Map([
     ["/", "home"],
-    ["/market", "market"],
-    ["/institutional", "institutional"],
-    ["/stock", "market"],
-    ["/rank", "institutional"],
-    ["/ranking", "institutional"],
-    ["/screen", "screen"],
-    ["/screener", "screen"],
     ["/podcast", "podcast"],
     ["/about", "help"],
     ["/help", "help"],
@@ -40,9 +33,6 @@
   ]);
   const labels = {
     home: "最新一集",
-    market: "市場總覽",
-    institutional: "法人籌碼",
-    screen: "選股",
     podcast: "所有集數",
     help: "使用說明",
     service: "服務條款",
@@ -85,9 +75,9 @@
   }
   const resolveMode = () => {
     const path = location.pathname.replace(/\/+$/, "") || "/";
-    if (path.startsWith("/stock/")) return "market";
+    if (path.startsWith("/stock/")) return "stock";
     if (path.startsWith("/podcast/")) return "podcast";
-    if (path.startsWith("/industry/")) return "market";
+    if (path.startsWith("/industry/")) return "industry";
     return routeModes.get(path) || "home";
   };
 
@@ -109,9 +99,6 @@
             else item.removeAttribute("aria-current");
           }
         });
-        const marketButton = document.querySelector("#marketModeButton");
-        marketButton?.classList.toggle("active", mode === "market");
-        marketButton?.setAttribute("aria-selected", String(mode === "market"));
         const toggleLabel = document.querySelector("#navToggleButton span:last-child");
         if (toggleLabel) toggleLabel.textContent = labels[mode] || "功能選單";
       },

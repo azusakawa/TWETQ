@@ -8,7 +8,8 @@
   const routeMode = () => {
     const path = location.pathname.replace(/\/+$/, "") || "/";
     if (/^\/podcast\/\d+$/.test(path)) return "podcast";
-    if (/^(\/stock\/|\/industry\/)/.test(path)) return "market";
+    if (/^\/stock\//.test(path)) return "stock";
+    if (/^\/industry\//.test(path)) return "industry";
     return document.body.dataset.mode || ({
       "/": "home",
       "/podcast": "podcast",
@@ -17,15 +18,12 @@
 
   function mountDesktopNavigation() {
     const nav = document.querySelector("#desktopNavBar");
-    if (!nav || nav.querySelectorAll("[data-staging-mode]").length === 5) return;
+    if (!nav || nav.querySelectorAll("[data-staging-mode]").length === 2) return;
     nav.dataset.referenceEnhanced = "true";
     nav.innerHTML = [
       ["home", "/", "最新一集"],
       ["podcast", "/podcast", "所有集數"],
-      ["market", "/market", "市場總覽"],
-      ["institutional", "/institutional", "法人籌碼"],
-      ["screen", "/screen", "選股"],
-    ].map(([mode, href, label]) => `<a class="desktop-nav-item" href="${href}" data-mode-link="${mode}" data-staging-mode="${mode}"${["market", "institutional", "screen"].includes(mode) ? " data-research-nav" : ""}>${label}</a>`).join("");
+    ].map(([mode, href, label]) => `<a class="desktop-nav-item" href="${href}" data-mode-link="${mode}" data-staging-mode="${mode}">${label}</a>`).join("");
     syncNavigation();
   }
 
@@ -55,9 +53,6 @@
         <div class="staging-drawer-main">
           <a href="/" data-staging-mode="home">${researchIcon("method")}<span>最新一集</span></a>
           <a href="/podcast" data-staging-mode="podcast">${researchIcon("archive")}<span>所有集數</span></a>
-          <a href="/market" data-staging-mode="market">${researchIcon("market")}<span>市場總覽</span></a>
-          <a href="/institutional" data-staging-mode="institutional">${researchIcon("method")}<span>法人籌碼</span></a>
-          <a href="/screen" data-staging-mode="screen">${researchIcon("stock")}<span>選股</span></a>
         </div>
         <section class="staging-drawer-section staging-drawer-other" aria-labelledby="stagingOtherLabel">
           <h3 id="stagingOtherLabel">其他</h3>
@@ -77,8 +72,6 @@
     bottom.innerHTML = `
       <a href="/" data-staging-mode="home"><b aria-hidden="true">●</b><span>最新</span></a>
       <a href="/podcast" data-staging-mode="podcast"><b aria-hidden="true">▤</b><span>所有集數</span></a>
-      <a href="/market" data-staging-mode="market"><b aria-hidden="true">⌁</b><span>市場</span></a>
-      <a href="/screen" data-staging-mode="screen"><b aria-hidden="true">▥</b><span>選股</span></a>
       <a href="/disclaimer" data-staging-mode="disclaimer"><b aria-hidden="true">ⓘ</b><span>資料說明</span></a>`;
     document.body.append(bottom);
   }
@@ -164,7 +157,7 @@
     panel.className = "home-context-grid staging-context-grid";
     panel.innerHTML = `
       <article>
-        <header><span>直接提及個股</span><a href="/market">查看全部 <span aria-hidden="true">›</span></a></header>
+        <header><span>直接提及個股</span><small>依本集內容整理</small></header>
         <div class="home-context-stocks">${stockSlots.map((stock, index) => {
           if (!stock) return `<div class="staging-context-stock-empty" aria-label="第 ${index + 1} 個個股卡位沒有資料"><b>—</b><span>本集未辨識更多個股</span></div>`;
           const quote = quotes.get(String(stock.code || ""));
@@ -201,9 +194,6 @@
 
   function researchPanel({ latest = false } = {}) {
     const items = [
-      ["個股脈絡", "/screen", "由 Podcast 議題切入個股研究", "探索個股", "stock"],
-      ["市場總覽", "/market", "掌握市場結構與長期趨勢", "探索市場", "market"],
-      ...(latest ? [["法人籌碼", "/institutional", "比對外資、投信與三大法人方向", "查看籌碼", "method"]] : []),
       ["所有集數", "/podcast", "依集數閱讀完整研究整理", "瀏覽集數", "archive"],
     ];
     const panel = document.createElement("section");
@@ -262,8 +252,6 @@
       const research = researchPanel();
       hero.after(context, research);
       main.classList.add("staging-direct-podcast");
-      const duplicate = main.querySelector('[data-podcast-analysis="ai"]');
-      if (duplicate) duplicate.hidden = true;
     } catch (_) {}
   }
 
@@ -291,72 +279,6 @@
     if (quickStart) hero.after(quickStart);
     layout.append(nav, content);
     page.append(layout);
-  }
-
-  function enhanceScreen(root) {
-    if (document.body.dataset.mode !== "screen") return;
-    const controls = document.querySelector("#screenControls");
-    const market = document.querySelector("#screenMarket");
-    const industry = document.querySelector("#screenIndustry");
-    const band = document.querySelector("#screenBand");
-    const keyword = document.querySelector("#screenKeyword");
-    if (controls && market && !controls.dataset.canvasEnhanced) {
-      controls.dataset.canvasEnhanced = "true";
-      controls.classList.add("staging-screen-controls");
-      const marketLabel = market.closest("label");
-      marketLabel?.classList.add("staging-native-market-select");
-      const scope = document.createElement("fieldset");
-      scope.className = "staging-screen-scope";
-      scope.innerHTML = `<legend>範圍</legend>${[
-        ["all", "上市櫃合併"], ["listed", "只看上市"], ["otc", "只看上櫃"],
-      ].map(([value, label]) => `<label><input type="radio" name="staging-screen-market" value="${value}" ${market.value === value ? "checked" : ""}><span>${label}</span></label>`).join("")}`;
-      marketLabel?.before(scope);
-      const syncScope = () => scope.querySelectorAll('input[type="radio"]').forEach((radio) => { radio.checked = radio.value === market.value; });
-      scope.addEventListener("change", (event) => {
-        const radio = event.target.closest('input[type="radio"]');
-        if (!radio) return;
-        market.value = radio.value;
-        market.dispatchEvent(new Event("change", { bubbles: true }));
-      });
-      market.addEventListener("change", syncScope);
-
-      const actions = document.createElement("div");
-      actions.className = "staging-screen-actions";
-      actions.innerHTML = '<button type="button" class="staging-screen-submit">查詢</button><button type="button" class="staging-screen-clear">清除條件</button>';
-      controls.append(actions);
-      actions.querySelector(".staging-screen-submit").addEventListener("click", () => {
-        keyword?.dispatchEvent(new Event("input", { bubbles: true }));
-        requestAnimationFrame(() => document.querySelector("#screen-results")?.focus({ preventScroll: true }));
-      });
-      actions.querySelector(".staging-screen-clear").addEventListener("click", () => {
-        market.value = "all";
-        if (industry) industry.value = "";
-        if (band) band.value = "all";
-        if (keyword) keyword.value = "";
-        syncScope();
-        market.dispatchEvent(new Event("change", { bubbles: true }));
-      });
-    }
-
-    const changeGroup = controls?.querySelector(".screen-change-group");
-    if (changeGroup && !changeGroup.querySelector(".staging-screen-band-summary")) {
-      changeGroup.insertAdjacentHTML("beforeend", '<p class="staging-screen-band-summary">8 個區間 · 目前顯示全部</p>');
-    }
-    const bandSummary = changeGroup?.querySelector(".staging-screen-band-summary");
-    if (bandSummary && band) bandSummary.textContent = `8 個區間 · 目前顯示${band.options[band.selectedIndex]?.text || "全部"}`;
-
-    const result = root.querySelector(".screen-canvas-results");
-    const resultHeader = result?.querySelector(":scope > header");
-    if (resultHeader && !resultHeader.querySelector(".staging-screen-result-tools")) {
-      const tools = document.createElement("div");
-      tools.className = "staging-screen-result-tools";
-      tools.innerHTML = '<span class="complete">✓ 資料完整</span><span class="sorted">↕ 基準差正序</span>';
-      resultHeader.append(tools);
-    }
-    const region = result?.querySelector('[data-table-region="screen"]');
-    if (region && !result.querySelector(".staging-screen-field-guide")) {
-      result.insertAdjacentHTML("beforeend", '<aside class="staging-screen-field-guide"><strong>▤ 欄位說明</strong><span>基準值：模型估計結果</span><span>基準差：股價相對基準值</span><span>區間股價：基準值對應研究區間</span><em>ⓘ 模型結果僅供研究，不代表目標價或投資建議</em></aside>');
-    }
   }
 
   function enhanceTerms(root) {
@@ -451,7 +373,6 @@
     enrichHome(root.querySelector(".home-dashboard"));
     enhancePodcast(document);
     enhanceHelp(root);
-    enhanceScreen(root);
     if (!root.querySelector(".service-terms-dashboard")) bootstrap.ScrollSpy.getInstance(document.body)?.dispose();
     enhanceTerms(root);
     document.body.classList.toggle("staging-stock-page", /^\/stock\//.test(location.pathname));
