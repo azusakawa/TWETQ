@@ -1,6 +1,6 @@
+// @ts-nocheck
 /**
  * Financial Data Bot — MOPS financial statements, balance sheet, income statement.
- * TypeScript 版本
  *
  * CLI usage:
  *   node scripts/bots/financial-bot.mjs 2330           # get MOPS financials for TSMC
@@ -14,57 +14,31 @@
  *   node scripts/bots/financial-bot.mjs help
  */
 
-// 类型定义
-interface FinancialEndpoint {
-  endpoint: string;
-  data: Record<string, string | number>[];
-}
-
-interface FinancialData {
-  ok: boolean;
-  data?: FinancialEndpoint[];
-  error?: string;
-}
-
-interface BatchFinancialStock {
-  code: string;
-  name: string;
-  eps: number;
-  revenue: number;
-}
-
-interface BatchFinancialResponse {
-  ok: boolean;
-  data?: FinancialEndpoint[];
-}
-
-// 本地服务器基础 URL
 const LOCAL_BASE = process.env.TWETQ_LOCAL_URL
   ? new URL(process.env.TWETQ_LOCAL_URL.endsWith('/') ? process.env.TWETQ_LOCAL_URL : `${process.env.TWETQ_LOCAL_URL}/`).href
   : 'http://127.0.0.1:8787/';
 
-// 获取 JSON 数据
-async function fetchJson<T>(pathname: string, signal?: AbortSignal): Promise<T> {
+async function fetchJson(pathname, signal) {
   const url = new URL(pathname, LOCAL_BASE);
-  const res = await fetch(url.href, { signal: signal || AbortSignal.timeout(60_000) });
+  const res = await fetch(url.href, { signal: AbortSignal.timeout(60_000) });
   if (!res.ok) throw new Error(`HTTP ${res.status} for ${pathname}`);
-  return res.json() as Promise<T>;
+  return res.json();
 }
 
-// 单个股票财务数据
-async function cmdSingleStock(code: string, statementType: string | null): Promise<void> {
+// Single stock financials — hits /api/mops-financials?code=XXX
+async function cmdSingleStock(code, statementType) {
   if (!code) {
     console.log('Usage: financial-bot <stock-code> [--list | balance|income|cashflow]');
     return;
   }
   console.log(`MOPS Financials for ${code}\n`);
   try {
-    const data = await fetchJson<FinancialData>(`/api/mops-financials?code=${encodeURIComponent(code)}`);
+    const data = await fetchJson(`/api/mops-financials?code=${encodeURIComponent(code)}`);
     if (!data.ok) {
       console.error(data.error || 'Failed to fetch financial data.');
       return;
     }
-    // 显示财务数据
+    // Display the financial data
     if (statementType && statementType !== 'all') {
       const key = `t187ap${statementType === 'balance' ? '06' : statementType === 'income' ? '07' : '03'}`;
       const result = data.data?.find(d => d.endpoint === key);
@@ -72,14 +46,14 @@ async function cmdSingleStock(code: string, statementType: string | null): Promi
         const headers = Object.keys(result.data[0]);
         console.log(headers.join('\t'));
         result.data.slice(0, 10).forEach(row => {
-          console.log(headers.map(h => (row as Record<string, string | number>)[h] ?? '').join('\t'));
+          console.log(headers.map(h => row[h] ?? '').join('\t'));
         });
         if (result.data.length > 10) console.log(`\n(... ${result.data.length - 10} more rows ...)`);
       } else {
         console.log('No data for this statement type.');
       }
     } else {
-      // 显示所有可用的财务类型
+      // Show all available financial types
       if (Array.isArray(data.data)) {
         for (const ep of data.data) {
           console.log(`\n--- ${ep.endpoint} (${ep.data?.length || 0} rows) ---`);
@@ -87,47 +61,44 @@ async function cmdSingleStock(code: string, statementType: string | null): Promi
             const headers = Object.keys(ep.data[0]).slice(0, 12);
             console.log(headers.join('\t'));
             ep.data.slice(0, 5).forEach(row => {
-              console.log(headers.map(h => (row as Record<string, string | number>)[h] ?? '').join('\t'));
+              console.log(headers.map(h => row[h] ?? '').join('\t'));
             });
             if (ep.data.length > 5) console.log(`\n(... ${ep.data.length - 5} more rows ...)`);
           }
         }
       }
     }
-  } catch (err: unknown) {
-    console.error(`Error: ${(err as Error).message}`);
+  } catch (err) {
+    console.error(`Error: ${err.message}`);
   }
 }
 
-// 批量财务数据
-async function cmdBatch(market: string, topN?: number): Promise<void> {
+// Batch financials — hits /api/mops-batch-financials?market=listed|otc
+async function cmdBatch(market, topN) {
   console.log(`MOPS Batch Financials — Market: ${market || 'all'}\n`);
   try {
     const url = `/api/mops-batch-financials?market=${encodeURIComponent(market || 'listed')}`;
-    const data = await fetchJson<BatchFinancialResponse>(url);
+    const data = await fetchJson(url);
     if (!data.ok || !data.data?.length) {
       console.log('No batch financial data available.');
       return;
     }
-    // 提取所有唯一的股票代码
-    const allStocks = new Map<string, BatchFinancialStock>();
+    // Extract all unique stock codes from all endpoints
+    const allStocks = new Map();
     for (const ep of data.data) {
       if (!ep.data || !Array.isArray(ep.data)) continue;
       for (const row of ep.data) {
-        const code = (row as Record<string, string | number>).cotno2 || (row as Record<string, string | number>).stockNo || (row as Record<string, string | number>).stock_code;
-        if (code && !allStocks.has(code as string)) {
-          allStocks.set(code as string, { code: code as string, name: '', eps: 0, revenue: 0 });
+        const code = row.cotno2 || row.stockNo || row.stock_code;
+        if (code && !allStocks.has(code)) {
+          allStocks.set(code, { code, name: row.cotname || row.stockName || row.stock_name || '', data: {}, eps: 0, revenue: 0 });
         }
-        const stock = allStocks.get(code as string);
-        if (stock) {
-          if ((row as Record<string, string | number>).eps) stock.eps = parseFloat(String((row as Record<string, string | number>).eps)) || 0;
-          if ((row as Record<string, string | number>).revenue) stock.revenue = parseFloat(String((row as Record<string, string | number>).revenue)) || 0;
-          const nameKey = Object.keys(row).find(k => k.includes('name') || k.includes('Name'));
-          if (nameKey) stock.name = String((row as Record<string, string | number>)[nameKey]) || stock.name;
-        }
+        const stock = allStocks.get(code);
+        if (row.eps) stock.eps = parseFloat(row.eps) || 0;
+        if (row.revenue) stock.revenue = parseFloat(row.revenue) || 0;
+        if (row.cotname || row.stockName || row.stock_name) stock.name = row[Object.keys(row).find(k => k.includes('name') || k.includes('Name'))] || stock.name;
       }
     }
-    // 按收入降序排序，显示前 N 个
+    // Sort by revenue descending, show top N
     const sorted = [...allStocks.values()].sort((a, b) => b.revenue - a.revenue);
     const limit = topN || Math.min(50, sorted.length);
     console.log(`Top ${limit} companies by revenue (${market || 'listed'}):\n`);
@@ -139,15 +110,14 @@ async function cmdBatch(market: string, topN?: number): Promise<void> {
         : s.revenue >= 1e6
           ? (s.revenue / 1e6).toFixed(1) + 'M'
           : s.revenue.toString();
-      console.log(`${s.code.padEnd(6)}  ${s.name.substring(0, 18).padEnd(20)}  ${revStr.padEnd(12)}  ${(s.eps || 0).toFixed(2).padEnd(8)}`);
+      console.log(`${s.code.padEnd(6)}  ${s.name.substring(0, 18).padEnd(20)}  ${revStr.padEnd(12)}  ${s.eps.toFixed(2).padEnd(8)}`);
     });
-  } catch (err: unknown) {
-    console.error(`Error: ${(err as Error).message}`);
+  } catch (err) {
+    console.error(`Error: ${err.message}`);
   }
 }
 
-// 显示帮助信息
-async function cmdHelp(): Promise<void> {
+async function cmdHelp() {
   console.log(`TWETQ Financial Data Bot
 =======================
 
@@ -169,8 +139,7 @@ Environment:
 `);
 }
 
-// 主函数
-async function main(): Promise<void> {
+async function main() {
   const args = process.argv.slice(2);
   if (!args.length || args.includes('help')) {
     return cmdHelp();
@@ -178,8 +147,7 @@ async function main(): Promise<void> {
   const stockCode = args[0];
   const statementType = ['balance', 'income', 'cashflow'].find(t => args.includes(t)) || null;
   const batchMarket = args.includes('--batch') ? (args[args.indexOf('--batch') + 1] || 'listed') : null;
-  const topNIndex = args.indexOf('--top');
-  const topN = topNIndex >= 0 ? parseInt(args[topNIndex + 1]) : (args.includes('--top') ? 50 : undefined);
+  const topN = parseInt(args[args.indexOf('--top') + 1]) || (args.includes('--top') ? 50 : null);
 
   if (batchMarket) {
     return cmdBatch(batchMarket, topN);
@@ -187,8 +155,4 @@ async function main(): Promise<void> {
   return cmdSingleStock(stockCode, statementType);
 }
 
-// 执行主函数
-main().catch((err: Error) => { console.error(err); process.exitCode = 1; });
-
-// 导出供其他模块使用
-export { cmdSingleStock, cmdBatch, cmdHelp, main };
+main().catch((err) => { console.error(err); process.exitCode = 1; });

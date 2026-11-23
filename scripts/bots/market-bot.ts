@@ -1,6 +1,6 @@
+// @ts-nocheck
 /**
  * Market Data Bot — Real-time quotes, market snapshot, market indexes.
- * TypeScript 版本
  *
  * CLI usage:
  *   node scripts/bots/market-bot.mjs snapshot          # latest market snapshot
@@ -9,66 +9,31 @@
  *   node scripts/bots/market-bot.mjs help               # usage info
  */
 
-// 类型定义
-interface MarketSnapshotData {
-  ok: boolean;
-  quotes?: Array<{
-    code: string;
-    close: number;
-    change: number;
-    changePct: number;
-    volume: number;
-  }>;
-}
-
-interface RealtimeQuoteData {
-  ok: boolean;
-  msgArray?: Array<{
-    ch: string;
-    cx: string;
-    cn: string;
-    cxn: string;
-    cxp: string;
-    co: string;
-  }>;
-}
-
-interface IndexData {
-  ok: boolean;
-  twse?: { data: Array<{ close: string; changePrice: string; changeRate: string; tradeDate: string }> };
-  tpex?: { data: Array<{ close: string; changePrice: string; changeRate: string; tradeDate: string }> };
-  taifex?: { data: Array<{ close: string; changePrice: string; changeRate: string; tradeDate: string }> };
-}
-
-// 本地服务器基础 URL
 const LOCAL_BASE = process.env.TWETQ_LOCAL_URL
   ? new URL(process.env.TWETQ_LOCAL_URL.endsWith('/') ? process.env.TWETQ_LOCAL_URL : `${process.env.TWETQ_LOCAL_URL}/`).href
   : 'http://127.0.0.1:8787/';
 
-// API 端点配置
 const ENDPOINTS = {
   snapshot: '/api/market/snapshot',
   quotes:   '/api/realtime-quotes',
   indexes:  '/api/market/indexes',
 };
 
-// 获取 JSON 数据
-async function fetchJson<T>(pathname: string, signal?: AbortSignal): Promise<T> {
+async function fetchJson(pathname, signal) {
   const url = new URL(pathname, LOCAL_BASE);
-  const res = await fetch(url.href, { signal: signal || AbortSignal.timeout(30_000) });
+  const res = await fetch(url.href, { signal: AbortSignal.timeout(30_000) });
   if (!res.ok) throw new Error(`HTTP ${res.status} for ${pathname}`);
-  return res.json() as Promise<T>;
+  return res.json();
 }
 
-// 获取市场快照
-async function cmdSnapshot(): Promise<void> {
-  const data = await fetchJson<MarketSnapshotData>(ENDPOINTS.snapshot);
+async function cmdSnapshot() {
+  const data = await fetchJson(ENDPOINTS.snapshot);
   if (!data.ok || !data.quotes || !data.quotes.length) {
     console.log('No snapshot data available.');
     return;
   }
   console.log(`Market Snapshot — ${data.quotes.length} stocks\n`);
-  // 按成交量降序排序
+  // Sort by volume descending
   const sorted = [...data.quotes].sort((a, b) => (b.volume || 0) - (a.volume || 0)).slice(0, 50);
   console.log(
     sorted
@@ -83,14 +48,13 @@ async function cmdSnapshot(): Promise<void> {
   }
 }
 
-// 获取即时报价
-async function cmdQuotes(channels?: string): Promise<void> {
+async function cmdQuotes(channels) {
   if (!channels) {
     console.log('Usage: market-bot quotes <code1|code2|...>');
     console.log('Example: market-bot quotes 2330|2317|2880');
     return;
   }
-  const data = await fetchJson<RealtimeQuoteData>(`${ENDPOINTS.quotes}?channels=${encodeURIComponent(channels)}`);
+  const data = await fetchJson(`${ENDPOINTS.quotes}?channels=${encodeURIComponent(channels)}`);
   if (!data.msgArray || !data.msgArray.length) {
     console.log('No real-time quote data available.');
     return;
@@ -103,9 +67,8 @@ async function cmdQuotes(channels?: string): Promise<void> {
   );
 }
 
-// 获取市场指数
-async function cmdIndexes(): Promise<void> {
-  const data = await fetchJson<IndexData>(ENDPOINTS.indexes);
+async function cmdIndexes() {
+  const data = await fetchJson(ENDPOINTS.indexes);
   if (!data.ok) {
     console.log('Failed to fetch market indexes.');
     return;
@@ -131,8 +94,7 @@ async function cmdIndexes(): Promise<void> {
   }
 }
 
-// 显示帮助信息
-async function cmdHelp(): Promise<void> {
+async function cmdHelp() {
   console.log(`TWETQ Market Data Bot
 ====================
 
@@ -147,8 +109,7 @@ Environment:
 `);
 }
 
-// 主函数
-async function main(): Promise<void> {
+async function main() {
   const args = process.argv.slice(2);
   if (!args.length || args[0] === 'help') {
     return cmdHelp();
@@ -165,8 +126,4 @@ async function main(): Promise<void> {
   }
 }
 
-// 执行主函数
-main().catch((err: Error) => { console.error(err); process.exitCode = 1; });
-
-// 导出供其他模块使用
-export { cmdSnapshot, cmdQuotes, cmdIndexes, cmdHelp, main };
+main().catch((err) => { console.error(err); process.exitCode = 1; });

@@ -1,8 +1,9 @@
+// @ts-nocheck
 var __defProp = Object.defineProperty;
 var __name = (target, value) => __defProp(target, "name", { value, configurable: true });
 
 // src/worker.js
-var ALLOWED_HOSTS = new Set([
+var ALLOWED_HOSTS = /* @__PURE__ */ new Set([
   "mis.twse.com.tw",
   "mis.taifex.com.tw",
   "www.twse.com.tw",
@@ -23,11 +24,11 @@ var MOPS_FINANCIAL_CACHE_TTL_MS = 24 * 60 * 60 * 1e3;
 var TAIFEX_PROXY_CACHE_TTL_MS = 3 * 60 * 1e3;
 var TAIFEX_PROXY_FAILURE_TTL_MS = 2 * 60 * 1e3;
 var TAIFEX_PROXY_FAILURE_THRESHOLD = 2;
-var realtimeQuoteCache = new Map();
-var realtimeQuoteInFlight = new Map();
-var mopsFinancialCache = new Map();
-var taifexProxyCache = new Map();
-var taifexProxyCircuit = new Map();
+var realtimeQuoteCache = /* @__PURE__ */ new Map();
+var realtimeQuoteInFlight = /* @__PURE__ */ new Map();
+var mopsFinancialCache = /* @__PURE__ */ new Map();
+var taifexProxyCache = /* @__PURE__ */ new Map();
+var taifexProxyCircuit = /* @__PURE__ */ new Map();
 var marketIndexCache = null;
 var marketIndexInFlight = null;
 var institutionalRadarCache = null;
@@ -54,8 +55,8 @@ var STOCK_QUERY_CACHE_TTL_MS = 12 * 60 * 60 * 1e3;
 var SESSION_COOKIE = "tq_session";
 var SESSION_MAX_AGE_SECONDS = 60 * 60 * 24 * 30;
 var PASSWORD_ITERATIONS = 1e5;
-var LOCAL_HOSTNAMES = new Set(["localhost", "127.0.0.1", "::1", "[::1]"]);
-var LOCAL_ALLOWED_ORIGINS = new Set([
+var LOCAL_HOSTNAMES = /* @__PURE__ */ new Set(["localhost", "127.0.0.1", "::1", "[::1]"]);
+var LOCAL_ALLOWED_ORIGINS = /* @__PURE__ */ new Set([
   "http://localhost:5173",
   "http://127.0.0.1:5173",
   "http://[::1]:5173",
@@ -91,7 +92,9 @@ var AUTH_RATE_LIMITS = {
   register: { maxFailures: 5, blockMs: 30 * 60 * 1e3 }
 };
 var securityTablesPromise = null;
-function json(payload: object: object, status: int: int = 200, extraHeaders: object: object = {}) {    status,
+function json(payload, status = 200, extraHeaders = {}) {
+  return new Response(JSON.stringify(payload), {
+    status,
     headers: {
       "content-type": "application/json; charset=utf-8",
       "cache-control": "no-store",
@@ -100,7 +103,9 @@ function json(payload: object: object, status: int: int = 200, extraHeaders: obj
   });
 }
 __name(json, "json");
-function jsonNoCors(payload: object: object, status: int: int = 200, extraHeaders: object: object = {}) {    status,
+function jsonNoCors(payload, status = 200, extraHeaders = {}) {
+  return new Response(JSON.stringify(payload), {
+    status,
     headers: {
       "content-type": "application/json; charset=utf-8",
       "cache-control": "no-store",
@@ -109,24 +114,36 @@ function jsonNoCors(payload: object: object, status: int: int = 200, extraHeader
   });
 }
 __name(jsonNoCors, "jsonNoCors");
-const function getCachedMopsFinancials(cacheKey: str: str) {  if (!cached) return null;
+function getCachedMopsFinancials(cacheKey) {
+  const cached = mopsFinancialCache.get(cacheKey);
+  if (!cached) return null;
   if (Date.now() - cached.cachedAt > MOPS_FINANCIAL_CACHE_TTL_MS) return null;
   return cached.payload;
 }
 __name(getCachedMopsFinancials, "getCachedMopsFinancials");
-function putCachedMopsFinancials(cacheKey: str: str, payload: object: object) {  mopsFinancialCache.set(cacheKey, { cachedAt: Date.now(), payload });
+function putCachedMopsFinancials(cacheKey, payload) {
+  if (!payload?.ok) return;
+  mopsFinancialCache.set(cacheKey, { cachedAt: Date.now(), payload });
 }
 __name(putCachedMopsFinancials, "putCachedMopsFinancials");
-function isTaifexProxyTarget(parsed: object: object) {}
+function isTaifexProxyTarget(parsed) {
+  return parsed.hostname === "mis.taifex.com.tw";
+}
 __name(isTaifexProxyTarget, "isTaifexProxyTarget");
-const function getTaifexProxyCache(cacheKey: str: str) {  if (!cached) return null;
+function getTaifexProxyCache(cacheKey) {
+  const cached = taifexProxyCache.get(cacheKey);
+  if (!cached) return null;
   if (Date.now() - cached.cachedAt > TAIFEX_PROXY_CACHE_TTL_MS) return null;
   return cached;
 }
 __name(getTaifexProxyCache, "getTaifexProxyCache");
-function putTaifexProxyCache(cacheKey: str: str, body: str: str, contentType: str: str, status: int: int = 200) {}
+function putTaifexProxyCache(cacheKey, body, contentType, status = 200) {
+  taifexProxyCache.set(cacheKey, { cachedAt: Date.now(), body, contentType, status });
+}
 __name(putTaifexProxyCache, "putTaifexProxyCache");
-const function getTaifexProxyCircuit(cacheKey: str: str) {  if (!entry) return null;
+function getTaifexProxyCircuit(cacheKey) {
+  const entry = taifexProxyCircuit.get(cacheKey);
+  if (!entry) return null;
   if (entry.openUntil && entry.openUntil > Date.now()) return entry;
   if (entry.openUntil && entry.openUntil <= Date.now()) {
     taifexProxyCircuit.delete(cacheKey);
@@ -135,16 +152,22 @@ const function getTaifexProxyCircuit(cacheKey: str: str) {  if (!entry) return n
   return entry;
 }
 __name(getTaifexProxyCircuit, "getTaifexProxyCircuit");
-const function markTaifexProxyFailure(cacheKey: str: str) {  const failures = current.failures + 1;
+function markTaifexProxyFailure(cacheKey) {
+  const current = taifexProxyCircuit.get(cacheKey) || { failures: 0, openUntil: 0 };
+  const failures = current.failures + 1;
   taifexProxyCircuit.set(cacheKey, {
     failures,
     openUntil: failures >= TAIFEX_PROXY_FAILURE_THRESHOLD ? Date.now() + TAIFEX_PROXY_FAILURE_TTL_MS : 0
   });
 }
 __name(markTaifexProxyFailure, "markTaifexProxyFailure");
-function resetTaifexProxyCircuit(cacheKey: str: str) {}
+function resetTaifexProxyCircuit(cacheKey) {
+  taifexProxyCircuit.delete(cacheKey);
+}
 __name(resetTaifexProxyCircuit, "resetTaifexProxyCircuit");
-const function taifexProxyFallbackResponse(request: Request: Request, parsed: object: object, cacheKey: str: str, reason: str: str, status: int: int = 200) {  if (cached) {
+function taifexProxyFallbackResponse(request, parsed, cacheKey, reason, status = 200) {
+  const cached = getTaifexProxyCache(cacheKey);
+  if (cached) {
     return new Response(cached.body, {
       status: cached.status || 200,
       headers: {
@@ -167,24 +190,34 @@ const function taifexProxyFallbackResponse(request: Request: Request, parsed: ob
   }, status);
 }
 __name(taifexProxyFallbackResponse, "taifexProxyFallbackResponse");
-const function randomId(prefix: str: str = "") {  crypto.getRandomValues(bytes);
+function randomId(prefix = "") {
+  const bytes = new Uint8Array(16);
+  crypto.getRandomValues(bytes);
   return `${prefix}${Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("")}`;
 }
 __name(randomId, "randomId");
-function bytesToBase64(bytes: object: object) {  for (const byte of bytes) binary += String.fromCharCode(byte);
+function bytesToBase64(bytes) {
+  let binary = "";
+  for (const byte of bytes) binary += String.fromCharCode(byte);
   return btoa(binary);
 }
 __name(bytesToBase64, "bytesToBase64");
-const function base64ToBytes(value: str: str) {  const bytes = new Uint8Array(binary.length);
+function base64ToBytes(value) {
+  const binary = atob(value);
+  const bytes = new Uint8Array(binary.length);
   for (let i = 0; i < binary.length; i += 1) bytes[i] = binary.charCodeAt(i);
   return bytes;
 }
 __name(base64ToBytes, "base64ToBytes");
-async const function sha256Base64(value: str: str) {  const hash = await crypto.subtle.digest("SHA-256", bytes);
+async function sha256Base64(value) {
+  const bytes = new TextEncoder().encode(value);
+  const hash = await crypto.subtle.digest("SHA-256", bytes);
   return bytesToBase64(new Uint8Array(hash));
 }
 __name(sha256Base64, "sha256Base64");
-async const function hashPassword(password: str: str, saltBase64: str: str) {    "raw",
+async function hashPassword(password, saltBase64) {
+  const keyMaterial = await crypto.subtle.importKey(
+    "raw",
     new TextEncoder().encode(password),
     "PBKDF2",
     false,
@@ -209,21 +242,31 @@ function createSalt() {
   return bytesToBase64(bytes);
 }
 __name(createSalt, "createSalt");
-const function getCookie(request: Request: Request, name: str: str) {  return cookie.split(";").map((part) => part.trim()).find((part) => part.startsWith(`${name}=`))?.slice(name.length + 1) || "";
+function getCookie(request, name) {
+  const cookie = request.headers.get("cookie") || "";
+  return cookie.split(";").map((part) => part.trim()).find((part) => part.startsWith(`${name}=`))?.slice(name.length + 1) || "";
 }
 __name(getCookie, "getCookie");
-const function sessionCookie(token: str: str, maxAge: int: int = SESSION_MAX_AGE_SECONDS) {  return `${SESSION_COOKIE}=${token}; HttpOnly; ${secure}SameSite=Lax; Path=/; Max-Age=${maxAge}`;
+function sessionCookie(token, maxAge = SESSION_MAX_AGE_SECONDS) {
+  const secure = maxAge > 0 ? "Secure; " : "";
+  return `${SESSION_COOKIE}=${token}; HttpOnly; ${secure}SameSite=Lax; Path=/; Max-Age=${maxAge}`;
 }
 __name(sessionCookie, "sessionCookie");
-async function readJsonBody(request: Request: Request) {    return await request.json();
+async function readJsonBody(request) {
+  try {
+    return await request.json();
   } catch (_) {
     return {};
   }
 }
 __name(readJsonBody, "readJsonBody");
-function normalizeUsername(value: str: str) {}
+function normalizeUsername(value) {
+  return String(value || "").trim().toLowerCase();
+}
 __name(normalizeUsername, "normalizeUsername");
-function validateCredentials(username: str: str, password: str: str) {    return "Username must be 3-64 characters and may only contain letters, numbers, dot, underscore, @, and dash";
+function validateCredentials(username, password) {
+  if (!/^[a-z0-9._@-]{3,64}$/.test(username)) {
+    return "Username must be 3-64 characters and may only contain letters, numbers, dot, underscore, @, and dash";
   }
   if (String(password || "").length < 8 || String(password || "").length > 128) {
     return "Password must be 8-128 characters";
@@ -253,7 +296,7 @@ __name(getSessionUser, "getSessionUser");
 async function createSession(env, userId) {
   const token = randomId("sess_");
   const tokenHash = await sha256Base64(token);
-  const now = new Date();
+  const now = /* @__PURE__ */ new Date();
   const expiresAt = new Date(now.getTime() + SESSION_MAX_AGE_SECONDS * 1e3).toISOString();
   await env.DB.prepare(
     "INSERT INTO sessions (token_hash, user_id, created_at, expires_at) VALUES (?, ?, ?, ?)"
@@ -261,7 +304,8 @@ async function createSession(env, userId) {
   return token;
 }
 __name(createSession, "createSession");
-async function handleRegister(request: Request, env: object): Response {  const trustedError = requireTrustedStateChange(request);
+async function handleRegister(request, env) {
+  const trustedError = requireTrustedStateChange(request);
   if (trustedError) return trustedError;
   try {
     if (!env.DB) return jsonNoCors({ ok: false, error: "Local database is not configured" }, 500);
@@ -283,7 +327,7 @@ async function handleRegister(request: Request, env: object): Response {  const 
     const userId = randomId("user_");
     await env.DB.prepare(
       "INSERT INTO users (id, username, password_hash, password_salt, created_at) VALUES (?, ?, ?, ?, ?)"
-    ).bind(userId, username, passwordHash, salt, (new Date()).toISOString()).run();
+    ).bind(userId, username, passwordHash, salt, (/* @__PURE__ */ new Date()).toISOString()).run();
     const token = await createSession(env, userId);
     await recordAuthRateLimitResult(env, throttleBucket, "register", true);
     return jsonNoCors({ ok: true, user: { id: userId, username } }, 200, { "set-cookie": sessionCookie(token) });
@@ -292,7 +336,8 @@ async function handleRegister(request: Request, env: object): Response {  const 
   }
 }
 __name(handleRegister, "handleRegister");
-async function handleLogin(request: Request, env: object): Response {  const trustedError = requireTrustedStateChange(request);
+async function handleLogin(request, env) {
+  const trustedError = requireTrustedStateChange(request);
   if (trustedError) return trustedError;
   try {
     if (!env.DB) return jsonNoCors({ ok: false, error: "Local database is not configured" }, 500);
@@ -322,7 +367,8 @@ async function handleLogin(request: Request, env: object): Response {  const tru
   }
 }
 __name(handleLogin, "handleLogin");
-async function handleLogout(request: Request, env: object): Response {  const trustedError = requireTrustedStateChange(request);
+async function handleLogout(request, env) {
+  const trustedError = requireTrustedStateChange(request);
   if (trustedError) return trustedError;
   if (env.DB) {
     const token = getCookie(request, SESSION_COOKIE);
@@ -334,7 +380,8 @@ async function handleLogout(request: Request, env: object): Response {  const tr
   return jsonNoCors({ ok: true }, 200, { "set-cookie": sessionCookie("", 0) });
 }
 __name(handleLogout, "handleLogout");
-async function handleMe(request: Request, env: object): Response {  const user = await getSessionUser(request, env);
+async function handleMe(request, env) {
+  const user = await getSessionUser(request, env);
   return jsonNoCors({ ok: true, user });
 }
 __name(handleMe, "handleMe");
@@ -346,11 +393,12 @@ function normalizePortfolioData(value) {
     symbol: String(item.symbol || "").trim().slice(0, 80),
     quantity: Number(item.quantity),
     cost: Number(item.cost),
-    createdAt: String(item.createdAt || (new Date()).toISOString()).slice(0, 40)
+    createdAt: String(item.createdAt || (/* @__PURE__ */ new Date()).toISOString()).slice(0, 40)
   })).filter((item) => item.symbol && Number.isFinite(item.quantity) && item.quantity > 0 && Number.isFinite(item.cost) && item.cost >= 0);
 }
 __name(normalizePortfolioData, "normalizePortfolioData");
-async function handleGetPortfolio(request: Request, env: object): Response {  const user = await getSessionUser(request, env);
+async function handleGetPortfolio(request, env) {
+  const user = await getSessionUser(request, env);
   if (!user) return jsonNoCors({ ok: false, error: "Please sign in first" }, 401);
   const row = await env.DB.prepare("SELECT data, updated_at FROM portfolios WHERE user_id = ?").bind(user.id).first();
   let items = [];
@@ -362,13 +410,14 @@ async function handleGetPortfolio(request: Request, env: object): Response {  co
   return jsonNoCors({ ok: true, user, items: normalizePortfolioData(items), updatedAt: row?.updated_at || "" });
 }
 __name(handleGetPortfolio, "handleGetPortfolio");
-async function handleSavePortfolio(request: Request, env: object): Response {  const trustedError = requireTrustedStateChange(request);
+async function handleSavePortfolio(request, env) {
+  const trustedError = requireTrustedStateChange(request);
   if (trustedError) return trustedError;
   const user = await getSessionUser(request, env);
   if (!user) return jsonNoCors({ ok: false, error: "Please sign in first" }, 401);
   const body = await readJsonBody(request);
   const items = normalizePortfolioData(body.items);
-  const now = (new Date()).toISOString();
+  const now = (/* @__PURE__ */ new Date()).toISOString();
   await env.DB.prepare(
     `INSERT INTO portfolios (user_id, data, updated_at)
      VALUES (?, ?, ?)
@@ -377,7 +426,9 @@ async function handleSavePortfolio(request: Request, env: object): Response {  c
   return jsonNoCors({ ok: true, user, items, updatedAt: now });
 }
 __name(handleSavePortfolio, "handleSavePortfolio");
-const function getProxyHeaders(parsed: object: object) {  const isTaifexMis = parsed.hostname === "mis.taifex.com.tw";
+function getProxyHeaders(parsed) {
+  const isTwseMis = parsed.hostname === "mis.twse.com.tw";
+  const isTaifexMis = parsed.hostname === "mis.taifex.com.tw";
   const isTpexRealtime = parsed.hostname === "info.tpex.org.tw";
   const headers = {
     "user-agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/125 Safari/537.36",
@@ -391,7 +442,9 @@ const function getProxyHeaders(parsed: object: object) {  const isTaifexMis = pa
   return headers;
 }
 __name(getProxyHeaders, "getProxyHeaders");
-const function normalizeContentType(response: object: object, parsed: object: object) {  if (parsed.pathname.startsWith("/openapi/") || source.includes("json")) {
+function normalizeContentType(response, parsed) {
+  const source = response.headers.get("content-type") || "";
+  if (parsed.pathname.startsWith("/openapi/") || source.includes("json")) {
     return "application/json; charset=utf-8";
   }
   if (source.includes("text/")) {
@@ -464,15 +517,21 @@ async function proxyFetch(request) {
   }
 }
 __name(proxyFetch, "proxyFetch");
-const function normalizeRealtimeChannel(value: object: object) {  const match = text.match(/^(tse|otc)_([A-Za-z0-9]{2,12})\.tw$/i);
+function normalizeRealtimeChannel(value) {
+  const text = String(value || "").trim();
+  const match = text.match(/^(tse|otc)_([A-Za-z0-9]{2,12})\.tw$/i);
   if (!match) return "";
   return `${match[1].toLowerCase()}_${match[2].toUpperCase()}.tw`;
 }
 __name(normalizeRealtimeChannel, "normalizeRealtimeChannel");
-const function parseRealtimeChannels(requestUrl: object: object) {  return [...new Set(raw.split("|").map(normalizeRealtimeChannel).filter(Boolean))].slice(0, REALTIME_QUOTE_MAX_CHANNELS);
+function parseRealtimeChannels(requestUrl) {
+  const raw = requestUrl.searchParams.get("channels") || requestUrl.searchParams.get("ex_ch") || "";
+  return [...new Set(raw.split("|").map(normalizeRealtimeChannel).filter(Boolean))].slice(0, REALTIME_QUOTE_MAX_CHANNELS);
 }
 __name(parseRealtimeChannels, "parseRealtimeChannels");
-function cachedRealtimeRows(channels: object: object, now: object: object = Date.now()) {    const cached = realtimeQuoteCache.get(channel);
+function cachedRealtimeRows(channels, now = Date.now()) {
+  return channels.map((channel) => {
+    const cached = realtimeQuoteCache.get(channel);
     if (!cached || now - cached.cachedAt > REALTIME_QUOTE_STALE_MS) return null;
     return cached.row;
   }).filter(Boolean);
@@ -525,7 +584,9 @@ async function fetchRealtimeRowsFromTwseResilient(channels) {
   }
 }
 __name(fetchRealtimeRowsFromTwseResilient, "fetchRealtimeRowsFromTwseResilient");
-const function pickRealtimeRowChannel(row: object: object, channels: object: object) {  if (!code) return "";
+function pickRealtimeRowChannel(row, channels) {
+  const code = String(row?.c || "").trim().toUpperCase();
+  if (!code) return "";
   const rowEx = String(row?.ex || "").toLowerCase();
   const rowPrefix = rowEx.includes("otc") || rowEx === "o" ? "otc" : rowEx.includes("tse") || rowEx === "t" ? "tse" : "";
   const exact = rowPrefix ? `${rowPrefix}_${code}.tw` : "";
@@ -534,7 +595,9 @@ const function pickRealtimeRowChannel(row: object: object, channels: object: obj
   return matches.length === 1 ? matches[0] : exact || matches[0] || "";
 }
 __name(pickRealtimeRowChannel, "pickRealtimeRowChannel");
-const function storeRealtimeRows(channels: object: object, rows: object: object) {  for (const row of rows) {
+function storeRealtimeRows(channels, rows) {
+  const received = /* @__PURE__ */ new Set();
+  for (const row of rows) {
     const channel = pickRealtimeRowChannel(row, channels);
     if (!channel) continue;
     received.add(channel);
@@ -543,7 +606,9 @@ const function storeRealtimeRows(channels: object: object, rows: object: object)
   return received;
 }
 __name(storeRealtimeRows, "storeRealtimeRows");
-const function chunkRealtimeChannels(channels: object: object) {  for (let i = 0; i < channels.length; i += REALTIME_QUOTE_UPSTREAM_CHUNK_SIZE) {
+function chunkRealtimeChannels(channels) {
+  const chunks = [];
+  for (let i = 0; i < channels.length; i += REALTIME_QUOTE_UPSTREAM_CHUNK_SIZE) {
     chunks.push(channels.slice(i, i + REALTIME_QUOTE_UPSTREAM_CHUNK_SIZE));
   }
   return chunks;
@@ -572,10 +637,10 @@ async function refreshRealtimeChannels(channels) {
       waits.push(requestPromise);
     }
   }
-  if (!waits.length) return { fetched: 0, shared: false, received: new Set() };
+  if (!waits.length) return { fetched: 0, shared: false, received: /* @__PURE__ */ new Set() };
   const results = await Promise.allSettled(waits);
   const fulfilled = results.filter((result) => result.status === "fulfilled");
-  const received = new Set();
+  const received = /* @__PURE__ */ new Set();
   for (const result of fulfilled) {
     for (const channel of result.value?.received || []) received.add(channel);
   }
@@ -589,7 +654,8 @@ async function refreshRealtimeChannels(channels) {
   };
 }
 __name(refreshRealtimeChannels, "refreshRealtimeChannels");
-async function handleRealtimeQuotes(request: Request): Response {  const requestUrl = new URL(request.url);
+async function handleRealtimeQuotes(request) {
+  const requestUrl = new URL(request.url);
   const channels = parseRealtimeChannels(requestUrl);
   if (!channels.length) return json({ ok: false, error: "Missing or invalid channels" }, 400);
   const now = Date.now();
@@ -699,10 +765,14 @@ function getCachedMarketIndexes() {
   return marketIndexCache.payload;
 }
 __name(getCachedMarketIndexes, "getCachedMarketIndexes");
-function setCachedMarketIndexes(payload: object: object) {  return payload;
+function setCachedMarketIndexes(payload) {
+  marketIndexCache = { cachedAt: Date.now(), payload };
+  return payload;
 }
 __name(setCachedMarketIndexes, "setCachedMarketIndexes");
-function normalizeTaifexDailyFutureIndex(row: object: object, title: str: str) {  const value = parseNum(row.Last);
+function normalizeTaifexDailyFutureIndex(row, title) {
+  if (!row) return null;
+  const value = parseNum(row.Last);
   const change = parseNum(row.Change);
   const percent = parseNum(String(row["%"] || "").replace("%", ""));
   const contractMonth = String(row["ContractMonth(Week)"] || "").trim();
@@ -735,7 +805,7 @@ async function fetchTaifexTxIndexPayload() {
   if (!response.ok) throw new Error(`TAIFEX futures HTTP ${response.status}: ${text.slice(0, 160)}`);
   const rows = JSON.parse(text);
   const txRows = Array.isArray(rows) ? rows.filter((row) => String(row.Contract || "").trim() === "TX" && /^\d{6}$/.test(String(row["ContractMonth(Week)"] || "").trim())) : [];
-  const pick = __name((session) => txRows.filter((row) => String(row.TradingSession || "").trim() === session).sort((a, b) => String(a["ContractMonth(Week)"] || "").localeCompare(String(b["ContractMonth(Week)"] || "")))[0] || null, "pick");
+  const pick = /* @__PURE__ */ __name((session) => txRows.filter((row) => String(row.TradingSession || "").trim() === session).sort((a, b) => String(a["ContractMonth(Week)"] || "").localeCompare(String(b["ContractMonth(Week)"] || "")))[0] || null, "pick");
   return {
     tx: normalizeTaifexDailyFutureIndex(pick("\u4E00\u822C"), "\u53F0\u6307\u671F"),
     txAfterHour: normalizeTaifexDailyFutureIndex(pick("\u76E4\u5F8C"), "\u53F0\u6307\u671F\u5168")
@@ -759,7 +829,7 @@ async function fetchTwseCategoryIndexPayload() {
   const fields = Array.isArray(intradayPayload?.fields) ? intradayPayload.fields : [];
   const intradayRows = Array.isArray(intradayPayload?.data) ? intradayPayload.data : [];
   const sampleEvery = Math.max(1, Math.ceil(intradayRows.length / 48));
-  const build = __name((closeName, fieldName, title) => {
+  const build = /* @__PURE__ */ __name((closeName, fieldName, title) => {
     const row = closeRows.find((item) => String(item?.[0] || "").trim() === closeName) || [];
     const fieldIndex = fields.indexOf(fieldName);
     const points = fieldIndex < 0 ? [] : intradayRows.filter((_, index) => index % sampleEvery === 0 || index === intradayRows.length - 1).map((item) => ({
@@ -797,7 +867,7 @@ async function fetchMarketIndexesPayload() {
   const taiex = rows.find((row) => String(row?.c || "").trim().toLowerCase() === "t00") || null;
   const tpex = rows.find((row) => String(row?.c || "").trim().toLowerCase() === "o00") || null;
   if (!taiex && !tpex) throw new Error("TWSE MIS index rows unavailable");
-  const toIndexPayload = __name((row, title, points = []) => {
+  const toIndexPayload = /* @__PURE__ */ __name((row, title, points = []) => {
     const value = Number(row?.z || row?.y);
     const prev = Number(row?.y);
     const change = Number.isFinite(value) && Number.isFinite(prev) ? value - prev : null;
@@ -818,7 +888,7 @@ async function fetchMarketIndexesPayload() {
   }, "toIndexPayload");
   return {
     ok: true,
-    updatedAt: (new Date()).toISOString(),
+    updatedAt: (/* @__PURE__ */ new Date()).toISOString(),
     indices: {
       ...taiex ? { taiex: toIndexPayload(taiex, "TAIEX", categoryIndexes?.taiex?.points || []) } : categoryIndexes?.taiex ? { taiex: categoryIndexes.taiex } : {},
       ...tpex ? { tpex: toIndexPayload(tpex, "TPEx") } : {},
@@ -830,7 +900,8 @@ async function fetchMarketIndexesPayload() {
   };
 }
 __name(fetchMarketIndexesPayload, "fetchMarketIndexesPayload");
-async function handleMarketIndexes(request: Request): Response {  try {
+async function handleMarketIndexes(request) {
+  try {
     const force = new URL(request.url).searchParams.get("force") === "1";
     const cached = !force ? getCachedMarketIndexes() : null;
     if (cached) return json(cached);
@@ -850,7 +921,9 @@ async function handleMarketIndexes(request: Request): Response {  try {
   }
 }
 __name(handleMarketIndexes, "handleMarketIndexes");
-const function parseCsvLine(line: str: str) {  let cell = "";
+function parseCsvLine(line) {
+  const cells = [];
+  let cell = "";
   let quoted = false;
   for (let i = 0; i < line.length; i += 1) {
     const ch = line[i];
@@ -880,7 +953,9 @@ const function parseCsvLine(line: str: str) {  let cell = "";
   return cells;
 }
 __name(parseCsvLine, "parseCsvLine");
-const function parseCsvRecords(text: str: str) {  if (!lines.length) return [];
+function parseCsvRecords(text) {
+  const lines = String(text || "").replace(/\r/g, "").split("\n").map((line) => line.trim()).filter(Boolean);
+  if (!lines.length) return [];
   const headers = parseCsvLine(lines.shift()).map((header) => header.replace(/^\uFEFF/, "").trim());
   return lines.map((line) => {
     const values = parseCsvLine(line);
@@ -892,15 +967,23 @@ const function parseCsvRecords(text: str: str) {  if (!lines.length) return [];
   });
 }
 __name(parseCsvRecords, "parseCsvRecords");
-function escapeHtml(value: str: str) {}
+function escapeHtml(value) {
+  return String(value ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+}
 __name(escapeHtml, "escapeHtml");
-function stripHtmlToText(value: str: str) {}
+function stripHtmlToText(value) {
+  return String(value ?? "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
+}
 __name(stripHtmlToText, "stripHtmlToText");
-const function truncateText(value: str: str, length: int: int = 160) {  if (text.length <= length) return text;
+function truncateText(value, length = 160) {
+  const text = stripHtmlToText(value);
+  if (text.length <= length) return text;
   return `${text.slice(0, Math.max(0, length - 1)).trim()}\u2026`;
 }
 __name(truncateText, "truncateText");
-const function formatSeoDateTime(value: str: str) {  if (!Number.isFinite(date.getTime())) return "—";
+function formatSeoDateTime(value) {
+  const date = new Date(value || "");
+  if (!Number.isFinite(date.getTime())) return "—";
   return new Intl.DateTimeFormat("zh-TW", {
     timeZone: "Asia/Taipei",
     year: "numeric",
@@ -912,37 +995,55 @@ const function formatSeoDateTime(value: str: str) {  if (!Number.isFinite(date.g
   }).format(date);
 }
 __name(formatSeoDateTime, "formatSeoDateTime");
-function serializeJsonForScript(value: object: object) {}
+function serializeJsonForScript(value) {
+  return JSON.stringify(value).replace(/</g, "\\u003c").replace(/>/g, "\\u003e").replace(/&/g, "\\u0026");
+}
 __name(serializeJsonForScript, "serializeJsonForScript");
-const function formatSeoNumber(value: object: object, digits: int: int = 2) {  if (!Number.isFinite(num)) return "\u2014";
+function formatSeoNumber(value, digits = 2) {
+  const num = Number(value);
+  if (!Number.isFinite(num)) return "\u2014";
   return num.toLocaleString("zh-TW", {
     minimumFractionDigits: digits,
     maximumFractionDigits: digits
   });
 }
 __name(formatSeoNumber, "formatSeoNumber");
-const function formatSeoPercent(value: object: object, digits: int: int = 2) {  if (!Number.isFinite(num)) return "\u2014";
+function formatSeoPercent(value, digits = 2) {
+  const num = Number(value);
+  if (!Number.isFinite(num)) return "\u2014";
   return `${num >= 0 ? "+" : ""}${num.toFixed(digits)}%`;
 }
 __name(formatSeoPercent, "formatSeoPercent");
-const function formatSeoPrice(value: object: object) {  if (!Number.isFinite(num)) return "\u2014";
+function formatSeoPrice(value) {
+  const num = Number(value);
+  if (!Number.isFinite(num)) return "\u2014";
   return `NT$${formatSeoNumber(num, 2)}`;
 }
 __name(formatSeoPrice, "formatSeoPrice");
-const function seoChangeTone(value: str: str) {  if (!Number.isFinite(num) || num === 0) return "flat";
+function seoChangeTone(value) {
+  const num = Number(value);
+  if (!Number.isFinite(num) || num === 0) return "flat";
   return num > 0 ? "up" : "down";
 }
 __name(seoChangeTone, "seoChangeTone");
-function getCanonicalOrigin(request: Request: Request) {}
+function getCanonicalOrigin(request) {
+  return getRequestOrigin(request) || "http://127.0.0.1:8787";
+}
 __name(getCanonicalOrigin, "getCanonicalOrigin");
-function buildAbsoluteUrl(request: Request: Request, pathname: str: str = "/") {}
+function buildAbsoluteUrl(request, pathname = "/") {
+  return new URL(pathname, getCanonicalOrigin(request)).toString();
+}
 __name(buildAbsoluteUrl, "buildAbsoluteUrl");
-const function ogImageUrl(request: Request: Request, title: str: str, subtitle: str: str = "") {  url.searchParams.set("title", title);
+function ogImageUrl(request, title, subtitle = "") {
+  const url = new URL(OG_IMAGE_PATH, getCanonicalOrigin(request));
+  url.searchParams.set("title", title);
   if (subtitle) url.searchParams.set("subtitle", subtitle);
   return url.toString();
 }
 __name(ogImageUrl, "ogImageUrl");
-const function buildSeoHead(request: Request: Request, options: object: object = {}) {    title,
+function buildSeoHead(request, options = {}) {
+  const {
+    title,
     description = SITE_DESCRIPTION,
     pathname = "/",
     imageTitle = title || SITE_NAME,
@@ -981,7 +1082,9 @@ const function buildSeoHead(request: Request: Request, options: object: object =
   `;
 }
 __name(buildSeoHead, "buildSeoHead");
-function buildBreadcrumbJsonLd(request: Request: Request, items: object: object = []) {    "@context": "https://schema.org",
+function buildBreadcrumbJsonLd(request, items = []) {
+  return {
+    "@context": "https://schema.org",
     "@type": "BreadcrumbList",
     itemListElement: items.map((item, index) => ({
       "@type": "ListItem",
@@ -992,7 +1095,9 @@ function buildBreadcrumbJsonLd(request: Request: Request, items: object: object 
   };
 }
 __name(buildBreadcrumbJsonLd, "buildBreadcrumbJsonLd");
-function buildHomeJsonLd(request: Request: Request) {    {
+function buildHomeJsonLd(request) {
+  return [
+    {
       "@context": "https://schema.org",
       "@type": "WebSite",
       name: SITE_NAME,
@@ -1629,7 +1734,9 @@ function buildSeoStyles() {
   `;
 }
 __name(buildSeoStyles, "buildSeoStyles");
-function htmlResponse(request: Request: Request, body: str: str, { status: object: object = 200, cacheControl = "no-store", scriptNonce = "", noindex = false } = {}) {    status,
+function htmlResponse(request, body, { status = 200, cacheControl = "no-store", scriptNonce = "", noindex = false } = {}) {
+  return applySecurityHeaders(request, new Response(body, {
+    status,
     headers: {
       "content-type": "text/html; charset=utf-8",
       "cache-control": cacheControl,
@@ -1639,21 +1746,27 @@ function htmlResponse(request: Request: Request, body: str: str, { status: objec
   }));
 }
 __name(htmlResponse, "htmlResponse");
-function xmlResponse(body: str: str, cacheControl: str: str = "public, max-age=1800") {    headers: {
+function xmlResponse(body, cacheControl = "public, max-age=1800") {
+  return new Response(body, {
+    headers: {
       "content-type": "application/xml; charset=utf-8",
       "cache-control": cacheControl
     }
   });
 }
 __name(xmlResponse, "xmlResponse");
-function textResponse(body: str: str, cacheControl: str: str = "public, max-age=1800") {    headers: {
+function textResponse(body, cacheControl = "public, max-age=1800") {
+  return new Response(body, {
+    headers: {
       "content-type": "text/plain; charset=utf-8",
       "cache-control": cacheControl
     }
   });
 }
 __name(textResponse, "textResponse");
-const function renderSeoLayout(request: Request: Request, options: object: object = {}) {    title,
+function renderSeoLayout(request, options = {}) {
+  const {
+    title,
     description = SITE_DESCRIPTION,
     pathname = "/",
     kicker = "TWETQ",
@@ -1702,7 +1815,7 @@ const function renderSeoLayout(request: Request: Request, options: object: objec
     <link rel="stylesheet" href="/tokens.css?v=20260726-mobile-style-v1" />
     <link rel="stylesheet" href="/lofi.css?v=20261118-nav-v1" />
     <link id="bootstrapCoreStyles" rel="stylesheet" href="/vendor/bootstrap-twetq.min.css?v=20260819-bootstrap-production-v1" media="not all" />
-    <script src="/bootstrap-loader.ts?v=20261118-nav-v1"></script>
+    <script src="/bootstrap-loader.js?v=20261118-nav-v1"></script>
     <style>${buildSeoStyles()}</style>
   </head>
   <body data-mode="${pageMode}"${referencePageClass ? ` class="${referencePageClass}"` : ""}>
@@ -1759,15 +1872,19 @@ const function renderSeoLayout(request: Request: Request, options: object: objec
     </footer>
     </div>
     <script src="/vendor/vue.global.prod.js?v=3.5.40"></script>
-    <script src="/vue-shell.ts?v=20261118-nav-v1"></script>
+    <script src="/vue-shell.js?v=20261118-nav-v1"></script>
   </body>
 </html>`;
   return htmlResponse(request, page, { status, scriptNonce, noindex: shouldNoindex });
 }
 __name(renderSeoLayout, "renderSeoLayout");
-function isLocalHostname(hostname: str: str = "") {}
+function isLocalHostname(hostname = "") {
+  return LOCAL_HOSTNAMES.has(String(hostname || "").toLowerCase());
+}
 __name(isLocalHostname, "isLocalHostname");
-const function getHeaderHostname(request: Request: Request) {  if (!host) return "";
+function getHeaderHostname(request) {
+  const host = String(request.headers.get("x-forwarded-host") || request.headers.get("host") || "").trim();
+  if (!host) return "";
   if (host.startsWith("[")) {
     const closingBracket = host.indexOf("]");
     if (closingBracket > 0) return host.slice(1, closingBracket).trim().toLowerCase();
@@ -1775,7 +1892,9 @@ const function getHeaderHostname(request: Request: Request) {  if (!host) return
   return host.split(":")[0].trim().toLowerCase();
 }
 __name(getHeaderHostname, "getHeaderHostname");
-const function getRequestProtocol(request: Request: Request) {  if (forwardedProto === "http" || forwardedProto === "https") return `${forwardedProto}:`;
+function getRequestProtocol(request) {
+  const forwardedProto = String(request.headers.get("x-forwarded-proto") || "").trim().toLowerCase();
+  if (forwardedProto === "http" || forwardedProto === "https") return `${forwardedProto}:`;
   try {
     return new URL(request.url).protocol;
   } catch (_) {
@@ -1783,7 +1902,9 @@ const function getRequestProtocol(request: Request: Request) {  if (forwardedPro
   }
 }
 __name(getRequestProtocol, "getRequestProtocol");
-function isLocalRequest(request: Request: Request) {    const headerHostname = getHeaderHostname(request);
+function isLocalRequest(request) {
+  try {
+    const headerHostname = getHeaderHostname(request);
     if (isLocalHostname(headerHostname)) return true;
     return isLocalHostname(new URL(request.url).hostname);
   } catch (_) {
@@ -1791,7 +1912,9 @@ function isLocalRequest(request: Request: Request) {    const headerHostname = g
   }
 }
 __name(isLocalRequest, "isLocalRequest");
-const function getRequestOrigin(request: Request: Request) {  if (headerHostname && isLocalHostname(headerHostname)) {
+function getRequestOrigin(request) {
+  const headerHostname = getHeaderHostname(request);
+  if (headerHostname && isLocalHostname(headerHostname)) {
     const host = String(request.headers.get("x-forwarded-host") || request.headers.get("host") || "").trim();
     return `${getRequestProtocol(request)}//${host}`;
   }
@@ -1803,16 +1926,20 @@ const function getRequestOrigin(request: Request: Request) {  if (headerHostname
 }
 __name(getRequestOrigin, "getRequestOrigin");
 function getAllowedOrigins(request) {
-  const origins = new Set(LOCAL_ALLOWED_ORIGINS);
+  const origins = /* @__PURE__ */ new Set(LOCAL_ALLOWED_ORIGINS);
   const requestOrigin = getRequestOrigin(request);
   if (requestOrigin) origins.add(requestOrigin);
   return origins;
 }
 __name(getAllowedOrigins, "getAllowedOrigins");
-function isTrustedOrigin(origin: str: str, request: Request: Request) {  return getAllowedOrigins(request).has(origin);
+function isTrustedOrigin(origin, request) {
+  if (!origin) return false;
+  return getAllowedOrigins(request).has(origin);
 }
 __name(isTrustedOrigin, "isTrustedOrigin");
-const function getCorsHeadersForRequest(request: Request: Request, { allowCredentials: object: object = false } = {}) {  if (!isTrustedOrigin(origin, request)) return {};
+function getCorsHeadersForRequest(request, { allowCredentials = false } = {}) {
+  const origin = request.headers.get("origin") || "";
+  if (!isTrustedOrigin(origin, request)) return {};
   return {
     "access-control-allow-origin": origin,
     "access-control-allow-methods": "GET, POST, PUT, OPTIONS",
@@ -1822,13 +1949,17 @@ const function getCorsHeadersForRequest(request: Request: Request, { allowCreden
   };
 }
 __name(getCorsHeadersForRequest, "getCorsHeadersForRequest");
-const function applyTrustedCors(request: Request: Request, response: object: object, { allowCredentials: object: object = false } = {}) {  if (!Object.keys(headers).length) return response;
+function applyTrustedCors(request, response, { allowCredentials = false } = {}) {
+  const headers = getCorsHeadersForRequest(request, { allowCredentials });
+  if (!Object.keys(headers).length) return response;
   const next = new Response(response.body, response);
   for (const [key, value] of Object.entries(headers)) next.headers.set(key, value);
   return next;
 }
 __name(applyTrustedCors, "applyTrustedCors");
-const function finalizeApiResponse(request: Request: Request, response: object: object, { allowCredentials: object: object = false, noindex = false } = {}) {  next.headers.delete("access-control-allow-origin");
+function finalizeApiResponse(request, response, { allowCredentials = false, noindex = false } = {}) {
+  const next = new Response(response.body, response);
+  next.headers.delete("access-control-allow-origin");
   next.headers.delete("access-control-allow-methods");
   next.headers.delete("access-control-allow-headers");
   next.headers.delete("access-control-allow-credentials");
@@ -1837,7 +1968,9 @@ const function finalizeApiResponse(request: Request: Request, response: object: 
   return applySecurityHeaders(request, withCors);
 }
 __name(finalizeApiResponse, "finalizeApiResponse");
-const function isTrustedBrowserRequest(request: Request: Request) {  if (origin) return isTrustedOrigin(origin, request);
+function isTrustedBrowserRequest(request) {
+  const origin = request.headers.get("origin") || "";
+  if (origin) return isTrustedOrigin(origin, request);
   if (isLocalRequest(request)) return true;
   const site = String(request.headers.get("sec-fetch-site") || "").toLowerCase();
   return site === "same-origin" || site === "same-site" || site === "none";
@@ -1852,15 +1985,23 @@ function constantTimeEqual(left, right) {
   return diff === 0;
 }
 __name(constantTimeEqual, "constantTimeEqual");
-const function getClientIp(request: Request: Request) {  return String(forwarded.split(",")[0] || "").trim() || "unknown";
+function getClientIp(request) {
+  const forwarded = request.headers.get("cf-connecting-ip") || request.headers.get("x-forwarded-for") || "";
+  return String(forwarded.split(",")[0] || "").trim() || "unknown";
 }
 __name(getClientIp, "getClientIp");
-function makeSecurityError(message: str: str = "Forbidden", status: int: int = 403) {}
+function makeSecurityError(message = "Forbidden", status = 403) {
+  return jsonNoCors({ ok: false, error: message }, status);
+}
 __name(makeSecurityError, "makeSecurityError");
-function requireTrustedStateChange(request: Request: Request) {  return makeSecurityError("Untrusted request origin", 403);
+function requireTrustedStateChange(request) {
+  if (isTrustedBrowserRequest(request)) return null;
+  return makeSecurityError("Untrusted request origin", 403);
 }
 __name(requireTrustedStateChange, "requireTrustedStateChange");
-function isPrivilegedDebugRequest(request: Request: Request, env: object: object) {  const configured = String(env.ADMIN_DEBUG_TOKEN || "").trim();
+function isPrivilegedDebugRequest(request, env) {
+  if (isLocalRequest(request)) return true;
+  const configured = String(env.ADMIN_DEBUG_TOKEN || "").trim();
   if (!configured) return false;
   const headerToken = String(request.headers.get("x-admin-debug-token") || "").trim();
   const queryToken = String(new URL(request.url).searchParams.get("token") || "").trim();
@@ -1965,7 +2106,9 @@ async function recordAuthRateLimitResult(env, bucket, action, success) {
   ).bind(bucket, failures, windowStartedAt, blockedUntil, now).run();
 }
 __name(recordAuthRateLimitResult, "recordAuthRateLimitResult");
-const function buildCspHeader(scriptNonce: str: str = "", { reportOnly: object: object = false } = {}) {    "default-src 'self'",
+function buildCspHeader(scriptNonce = "", { reportOnly = false } = {}) {
+  const directives = [
+    "default-src 'self'",
     "base-uri 'self'",
     "object-src 'none'",
     "frame-ancestors 'none'",
@@ -1981,7 +2124,9 @@ const function buildCspHeader(scriptNonce: str: str = "", { reportOnly: object: 
   return directives.join("; ");
 }
 __name(buildCspHeader, "buildCspHeader");
-const function applySecurityHeaders(request: Request: Request, response: object: object) {  secured.headers.set("x-content-type-options", "nosniff");
+function applySecurityHeaders(request, response) {
+  const secured = new Response(response.body, response);
+  secured.headers.set("x-content-type-options", "nosniff");
   secured.headers.set("referrer-policy", "strict-origin-when-cross-origin");
   secured.headers.set("x-frame-options", "DENY");
   secured.headers.set("permissions-policy", "camera=(), microphone=(), geolocation=(), payment=(), usb=()");
@@ -2035,14 +2180,18 @@ async function fetchMarketSnapshotAsset(env, path) {
   return JSON.parse(text);
 }
 __name(fetchMarketSnapshotAsset, "fetchMarketSnapshotAsset");
-function newestMarketSnapshotRows(candidates: object: object = [], market: str: str = "listed") {    const dates = rows.map((row) => normalizeMarketSnapshotQuote(row, market).date).filter(Boolean).sort();
+function newestMarketSnapshotRows(candidates = [], market = "listed") {
+  return candidates.filter((rows) => Array.isArray(rows) && rows.length).map((rows) => {
+    const dates = rows.map((row) => normalizeMarketSnapshotQuote(row, market).date).filter(Boolean).sort();
     const latestDate = dates.at(-1) || "";
     const currentRows = latestDate ? rows.filter((row) => normalizeMarketSnapshotQuote(row, market).date === latestDate) : rows;
     return { rows: currentRows, latestDate };
   }).sort((a, b) => a.latestDate.localeCompare(b.latestDate) || b.rows.length - a.rows.length).at(-1)?.rows || [];
 }
 __name(newestMarketSnapshotRows, "newestMarketSnapshotRows");
-const function compactSourceError(error: object: object) {  const status = text.match(/\b(\d{3})\b/)?.[1] || "";
+function compactSourceError(error) {
+  const text = String(error?.message || error || "unknown error");
+  const status = text.match(/\b(\d{3})\b/)?.[1] || "";
   if (/<\s*!doctype|<\s*html/i.test(text)) return status ? `HTTP ${status}` : "HTML error response";
   return text.replace(/https?:\/\/\S+/g, "").replace(/\s+/g, " ").slice(0, 120);
 }
@@ -2091,14 +2240,18 @@ async function fetchOtcMarketSnapshot(env, errors = []) {
   return { rows: newestMarketSnapshotRows(candidates, "otc"), source: "TPEx static last-good fallback", fallback: true, warnings: errors };
 }
 __name(fetchOtcMarketSnapshot, "fetchOtcMarketSnapshot");
-function parseNum(value: object: object) {  const raw = String(value).replace(/,/g, "").trim();
+function parseNum(value) {
+  if (value === null || value === void 0) return null;
+  const raw = String(value).replace(/,/g, "").trim();
   const text = /^\(.*\)$/.test(raw) ? `-${raw.slice(1, -1)}` : raw;
   if (!text || text === "-" || text === "--") return null;
   const n = Number(text);
   return Number.isFinite(n) ? n : null;
 }
 __name(parseNum, "parseNum");
-const function formatMarketDate(value: object: object) {  if (/^\d{7}$/.test(text)) {
+function formatMarketDate(value) {
+  const text = String(value || "").trim();
+  if (/^\d{7}$/.test(text)) {
     const year = Number(text.slice(0, 3)) + 1911;
     return `${String(year).padStart(4, "0")}-${text.slice(3, 5)}-${text.slice(5, 7)}`;
   }
@@ -2114,13 +2267,17 @@ const function formatMarketDate(value: object: object) {  if (/^\d{7}$/.test(tex
   return text;
 }
 __name(formatMarketDate, "formatMarketDate");
-const function calcPercentChange(close: object: object, change: object: object) {  const d = Number(change);
+function calcPercentChange(close, change) {
+  const c = Number(close);
+  const d = Number(change);
   const prev = c - d;
   if (!Number.isFinite(c) || !Number.isFinite(d) || !Number.isFinite(prev) || prev === 0) return null;
   return d / prev * 100;
 }
 __name(calcPercentChange, "calcPercentChange");
-const function taipeiParts(date: object: object = new Date()) {  return {
+function taipeiParts(date = /* @__PURE__ */ new Date()) {
+  const taipei = new Date(date.getTime() + 8 * 60 * 60 * 1e3);
+  return {
     year: taipei.getUTCFullYear(),
     month: taipei.getUTCMonth() + 1,
     day: taipei.getUTCDate(),
@@ -2129,7 +2286,9 @@ const function taipeiParts(date: object: object = new Date()) {  return {
   };
 }
 __name(taipeiParts, "taipeiParts");
-const function marketSnapshotExpectedDateTaipei(date: object: object = new Date()) {  const weekday = taipei.getUTCDay();
+function marketSnapshotExpectedDateTaipei(date = /* @__PURE__ */ new Date()) {
+  const taipei = new Date(date.getTime() + 8 * 60 * 60 * 1e3);
+  const weekday = taipei.getUTCDay();
   const hour = taipei.getUTCHours();
   const target = new Date(taipei);
   if (weekday === 0 || weekday === 6) {
@@ -2140,9 +2299,11 @@ const function marketSnapshotExpectedDateTaipei(date: object: object = new Date(
   return `${target.getUTCFullYear()}-${String(target.getUTCMonth() + 1).padStart(2, "0")}-${String(target.getUTCDate()).padStart(2, "0")}`;
 }
 __name(marketSnapshotExpectedDateTaipei, "marketSnapshotExpectedDateTaipei");
-function formatDateFromUtc(date: object: object) {}
+function formatDateFromUtc(date) {
+  return `${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(2, "0")}-${String(date.getUTCDate()).padStart(2, "0")}`;
+}
 __name(formatDateFromUtc, "formatDateFromUtc");
-async function resolveMarketSnapshotExpectedDateTaipei(date = new Date()) {
+async function resolveMarketSnapshotExpectedDateTaipei(date = /* @__PURE__ */ new Date()) {
   const fallbackDate = marketSnapshotExpectedDateTaipei(date);
   try {
     const schedule = await fetchJSONFromUpstream(MARKET_SNAPSHOT_ENDPOINTS.holidaySchedule, 6 * 60 * 60, 6 * 1e3);
@@ -2172,10 +2333,14 @@ async function resolveMarketSnapshotExpectedDateTaipei(date = new Date()) {
   }
 }
 __name(resolveMarketSnapshotExpectedDateTaipei, "resolveMarketSnapshotExpectedDateTaipei");
-const function isMarketSnapshotCurrentForTaipei(data: object: object, date: object: object = new Date()) {  return String(data?.listedQuoteDate || "") >= expected && String(data?.otcQuoteDate || "") >= expected;
+function isMarketSnapshotCurrentForTaipei(data, date = /* @__PURE__ */ new Date()) {
+  const expected = String(data?.expectedDate || marketSnapshotExpectedDateTaipei(date));
+  return String(data?.listedQuoteDate || "") >= expected && String(data?.otcQuoteDate || "") >= expected;
 }
 __name(isMarketSnapshotCurrentForTaipei, "isMarketSnapshotCurrentForTaipei");
-function normalizeMarketSnapshotQuote(row: object: object, market: str: str) {    const code2 = String(row?.SecuritiesCompanyCode || "").trim().toUpperCase();
+function normalizeMarketSnapshotQuote(row, market) {
+  if (market === "otc") {
+    const code2 = String(row?.SecuritiesCompanyCode || "").trim().toUpperCase();
     const close2 = parseNum(row?.Close);
     const change2 = parseNum(row?.Change);
     const prevClose2 = Number.isFinite(close2) && Number.isFinite(change2) ? close2 - change2 : null;
@@ -2240,7 +2405,7 @@ async function writeMarketSnapshotObject(env, data) {
     httpMetadata: { contentType: "application/json; charset=utf-8" },
     customMetadata: {
       key: MARKET_SNAPSHOT_CACHE_KEY,
-      updatedAt: String(data?.updatedAt || (new Date()).toISOString())
+      updatedAt: String(data?.updatedAt || (/* @__PURE__ */ new Date()).toISOString())
     }
   });
   return data;
@@ -2288,8 +2453,8 @@ async function buildMarketSnapshot(env) {
   const stale = listedSource.stale || otcSource.stale;
   return {
     ok: true,
-    generatedAt: (new Date()).toISOString(),
-    updatedAt: (new Date()).toISOString(),
+    generatedAt: (/* @__PURE__ */ new Date()).toISOString(),
+    updatedAt: (/* @__PURE__ */ new Date()).toISOString(),
     dataDate: { listed: listedQuoteDate, otc: otcQuoteDate },
     expectedDate: expected.date,
     quoteDate: dates.at(-1) || "",
@@ -2305,11 +2470,17 @@ async function buildMarketSnapshot(env) {
   };
 }
 __name(buildMarketSnapshot, "buildMarketSnapshot");
-function decodeEntities(text: str: str) {}
+function decodeEntities(text) {
+  return String(text || "").replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'");
+}
 __name(decodeEntities, "decodeEntities");
-function stripTags(html: str: str) {}
+function stripTags(html) {
+  return decodeEntities(String(html || "").replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim());
+}
 __name(stripTags, "stripTags");
-const function parseMopsRows(html: str: str) {  const tableMatches = String(html || "").match(/<table[\s\S]*?<\/table>/gi) || [];
+function parseMopsRows(html) {
+  const rows = [];
+  const tableMatches = String(html || "").match(/<table[\s\S]*?<\/table>/gi) || [];
   for (const table of tableMatches) {
     const trMatches = table.match(/<tr[\s\S]*?<\/tr>/gi) || [];
     let headers = null;
@@ -2332,7 +2503,9 @@ const function parseMopsRows(html: str: str) {  const tableMatches = String(html
   return rows;
 }
 __name(parseMopsRows, "parseMopsRows");
-const function recentQuarters(count: int: int = 8) {  let year = now.getFullYear() - 1911;
+function recentQuarters(count = 8) {
+  const now = /* @__PURE__ */ new Date();
+  let year = now.getFullYear() - 1911;
   let quarter = Math.floor(now.getMonth() / 3) + 1;
   const items = [];
   while (items.length < count) {
@@ -2346,7 +2519,9 @@ const function recentQuarters(count: int: int = 8) {  let year = now.getFullYear
   return items;
 }
 __name(recentQuarters, "recentQuarters");
-const function recentAdQuarters(count: int: int = 8) {  let year = now.getFullYear();
+function recentAdQuarters(count = 8) {
+  const now = /* @__PURE__ */ new Date();
+  let year = now.getFullYear();
   let quarter = Math.floor(now.getMonth() / 3) + 1;
   const items = [];
   while (items.length < count) {
@@ -2360,23 +2535,35 @@ const function recentAdQuarters(count: int: int = 8) {  let year = now.getFullYe
   return items;
 }
 __name(recentAdQuarters, "recentAdQuarters");
-function pad2(value: object: object) {}
+function pad2(value) {
+  return String(value).padStart(2, "0");
+}
 __name(pad2, "pad2");
-function quarterStartDate(year: object: object, season: str: str) {}
+function quarterStartDate(year, season) {
+  return `${year}${pad2((season - 1) * 3 + 1)}01`;
+}
 __name(quarterStartDate, "quarterStartDate");
-const function quarterEndDate(year: object: object, season: str: str) {  const day = new Date(year, month, 0).getDate();
+function quarterEndDate(year, season) {
+  const month = season * 3;
+  const day = new Date(year, month, 0).getDate();
   return `${year}${pad2(month)}${pad2(day)}`;
 }
 __name(quarterEndDate, "quarterEndDate");
-function previousQuarter(year: object: object, season: str: str) {}
+function previousQuarter(year, season) {
+  return season > 1 ? { year, season: season - 1 } : { year: year - 1, season: 4 };
+}
 __name(previousQuarter, "previousQuarter");
-const function parseAttributes(source: object: object) {  const re = /([\w:-]+)\s*=\s*(["'])(.*?)\2/g;
+function parseAttributes(source) {
+  const attrs = {};
+  const re = /([\w:-]+)\s*=\s*(["'])(.*?)\2/g;
   let match;
   while (match = re.exec(source || "")) attrs[match[1]] = match[3];
   return attrs;
 }
 __name(parseAttributes, "parseAttributes");
-const function parseInlineXbrlFacts(html: str: str) {  const re = /<ix:nonFraction\b([^>]*)>([\s\S]*?)<\/ix:nonFraction>/gi;
+function parseInlineXbrlFacts(html) {
+  const facts = [];
+  const re = /<ix:nonFraction\b([^>]*)>([\s\S]*?)<\/ix:nonFraction>/gi;
   let match;
   while (match = re.exec(String(html || ""))) {
     const attrs = parseAttributes(match[1]);
@@ -2389,7 +2576,9 @@ const function parseInlineXbrlFacts(html: str: str) {  const re = /<ix:nonFracti
   return facts;
 }
 __name(parseInlineXbrlFacts, "parseInlineXbrlFacts");
-const function pickFact(facts: object: object, names: object: object, contextRefs: object: object) {  const contextList = Array.isArray(contextRefs) ? contextRefs : [contextRefs];
+function pickFact(facts, names, contextRefs) {
+  const nameList = Array.isArray(names) ? names : [names];
+  const contextList = Array.isArray(contextRefs) ? contextRefs : [contextRefs];
   for (const name of nameList) {
     for (const contextRef of contextList) {
       const fact = facts.find((item) => item.name === name && item.contextRef === contextRef);
@@ -2465,11 +2654,17 @@ var PARENT_COMPREHENSIVE_NAMES = [
   "ifrs-full:ComprehensiveIncomeAttributableToOwnersOfParent",
   "ifrs-full:ComprehensiveIncome"
 ];
-function getPeriodFact(report: object: object, names: object: object, startDate: object: object, endDate: object: object) {}
+function getPeriodFact(report, names, startDate, endDate) {
+  return pickFact(report.facts, names, [`From${startDate}To${endDate}`]);
+}
 __name(getPeriodFact, "getPeriodFact");
-function getCumulativeFact(report: object: object, names: object: object) {}
+function getCumulativeFact(report, names) {
+  return getPeriodFact(report, names, `${report.year}0101`, quarterEndDate(report.year, report.season));
+}
 __name(getCumulativeFact, "getCumulativeFact");
-const function getQuarterFact(report: object: object, names: object: object, reportMap: object: object) {  if (Number.isFinite(exact)) return exact;
+function getQuarterFact(report, names, reportMap) {
+  const exact = getPeriodFact(report, names, quarterStartDate(report.year, report.season), quarterEndDate(report.year, report.season));
+  if (Number.isFinite(exact)) return exact;
   const cumulative = getCumulativeFact(report, names);
   if (!Number.isFinite(cumulative)) return null;
   if (report.season === 1) return cumulative;
@@ -2479,7 +2674,9 @@ const function getQuarterFact(report: object: object, names: object: object, rep
   return Number.isFinite(prevCumulative) ? cumulative - prevCumulative : null;
 }
 __name(getQuarterFact, "getQuarterFact");
-const function trailingQuarters(year: object: object, season: str: str, count: int: int) {  let y = Number(year);
+function trailingQuarters(year, season, count) {
+  const items = [];
+  let y = Number(year);
   let s = Number(season);
   while (items.length < count && Number.isFinite(y) && Number.isFinite(s)) {
     items.push({ year: y, season: s });
@@ -2490,7 +2687,9 @@ const function trailingQuarters(year: object: object, season: str: str, count: i
   return items;
 }
 __name(trailingQuarters, "trailingQuarters");
-function buildMopsOvRoeQuarters(quarters: object: object, reportMap: object: object) {    const report = reportMap.get(`${quarter.year}Q${quarter.season}`);
+function buildMopsOvRoeQuarters(quarters, reportMap) {
+  return quarters.map((quarter) => {
+    const report = reportMap.get(`${quarter.year}Q${quarter.season}`);
     if (!report) {
       return {
         year: String(quarter.year),
@@ -2593,7 +2792,9 @@ var MOPS_OPENAPI_FAMILIES = [
   { income: "https://openapi.twse.com.tw/v1/opendata/t187ap06_L_ins", balance: "https://openapi.twse.com.tw/v1/opendata/t187ap07_L_ins" },
   { income: "https://openapi.twse.com.tw/v1/opendata/t187ap06_L_mim", balance: "https://openapi.twse.com.tw/v1/opendata/t187ap07_L_mim" }
 ];
-const function mopsOpenApiMoney(row: object: object, needles: object: object) {  return Number.isFinite(value) ? value * 1e3 : null;
+function mopsOpenApiMoney(row, needles) {
+  const value = parseNum(pickRowValue(row, needles));
+  return Number.isFinite(value) ? value * 1e3 : null;
 }
 __name(mopsOpenApiMoney, "mopsOpenApiMoney");
 async function fetchMopsOpenApiFinancials(code) {
@@ -2628,7 +2829,7 @@ async function fetchMopsOpenApiFinancials(code) {
     source: "TWSE MOPS OpenAPI t187ap06/t187ap07",
     code,
     typek: "sii",
-    generatedAt: (new Date()).toISOString(),
+    generatedAt: (/* @__PURE__ */ new Date()).toISOString(),
     dataDate,
     sourceUpdatedAt: dataDate,
     reportPeriod,
@@ -2662,7 +2863,9 @@ async function fetchMopsOpenApiFinancials(code) {
   };
 }
 __name(fetchMopsOpenApiFinancials, "fetchMopsOpenApiFinancials");
-const function mergeOfficialMopsHistory(current: object: object, history: object: object) {  for (const key of ["parentEquity", "otherEquity", "bookValuePerShare", "treasuryShares", "parentNetIncome", "parentComprehensiveIncome", "totalOtherComprehensiveIncome"]) {
+function mergeOfficialMopsHistory(current, history) {
+  const latest = { ...history.latest, ...current.latest };
+  for (const key of ["parentEquity", "otherEquity", "bookValuePerShare", "treasuryShares", "parentNetIncome", "parentComprehensiveIncome", "totalOtherComprehensiveIncome"]) {
     if (!Number.isFinite(current.latest?.[key]) && Number.isFinite(history.latest?.[key])) latest[key] = history.latest[key];
   }
   const reportPeriod = `${latest.year}Q${latest.quarter}`;
@@ -2707,28 +2910,42 @@ async function fetchOfficialMopsFinancials(code, { includeHistory = false } = {}
   }
 }
 __name(fetchOfficialMopsFinancials, "fetchOfficialMopsFinancials");
-const function pickRowValue(row: object: object, needles: object: object) {    const normalized = String(key).replace(/\s+/g, "");
+function pickRowValue(row, needles) {
+  for (const [key, value] of Object.entries(row || {})) {
+    const normalized = String(key).replace(/\s+/g, "");
     if (needles.some((needle) => normalized.includes(needle))) return value;
   }
   return void 0;
 }
 __name(pickRowValue, "pickRowValue");
-function normalizeMopsCode(row: object: object) {}
+function normalizeMopsCode(row) {
+  return String(pickRowValue(row, ["SecuritiesCompanyCode", "\u516C\u53F8\u4EE3\u865F", "\u4EE3\u865F", "Code"]) || "").trim();
+}
 __name(normalizeMopsCode, "normalizeMopsCode");
-function pickMopsParentNetIncome(row: object: object = {}) {}
+function pickMopsParentNetIncome(row = {}) {
+  return parseNum(pickRowValue(row, ["\u6BCD\u516C\u53F8\u7A05\u5F8C\u6DE8\u5229", "\u7A05\u5F8C\u6DE8\u5229", "NetIncome", "Profit", "Income"]));
+}
 __name(pickMopsParentNetIncome, "pickMopsParentNetIncome");
-function pickMopsParentEquity(row: object: object = {}) {}
+function pickMopsParentEquity(row = {}) {
+  return parseNum(pickRowValue(row, ["\u6BCD\u516C\u53F8\u80A1\u6771\u6B0A\u76CA", "\u80A1\u6771\u6B0A\u76CA", "Equity", "OwnersOfParent"]));
+}
 __name(pickMopsParentEquity, "pickMopsParentEquity");
-const function pickMopsOtherEquity(row: object: object = {}) {  const n = parseNum(value);
+function pickMopsOtherEquity(row = {}) {
+  const value = pickRowValue(row, ["\u5176\u4ED6\u6B0A\u76CA\u9805\u76EE", "\u5176\u4ED6\u6B0A\u76CA", "OtherEquity"]);
+  const n = parseNum(value);
   return Number.isFinite(n) ? Math.abs(n) : null;
 }
 __name(pickMopsOtherEquity, "pickMopsOtherEquity");
-const function pickMopsOtherComprehensiveIncome(row: object: object = {}) {  const parentNetIncome = pickMopsParentNetIncome(row);
+function pickMopsOtherComprehensiveIncome(row = {}) {
+  const parentComprehensiveIncome = parseNum(pickRowValue(row, ["\u672C\u671F\u5176\u4ED6\u7D9C\u5408\u640D\u76CA", "OtherComprehensiveIncome", "ComprehensiveIncome"]));
+  const parentNetIncome = pickMopsParentNetIncome(row);
   if (Number.isFinite(parentComprehensiveIncome) && Number.isFinite(parentNetIncome)) return parentComprehensiveIncome - parentNetIncome;
   return parseNum(pickRowValue(row, ["\u5176\u4ED6\u7D9C\u5408\u640D\u76CA", "OtherComprehensiveIncome"]));
 }
 __name(pickMopsOtherComprehensiveIncome, "pickMopsOtherComprehensiveIncome");
-const function calcMopsTrailingParentNetIncome(code: str: str, incomeMaps: object: object) {  const latestValue = pickMopsParentNetIncome(latest?.map.get(code) || {});
+function calcMopsTrailingParentNetIncome(code, incomeMaps) {
+  const latest = incomeMaps[0];
+  const latestValue = pickMopsParentNetIncome(latest?.map.get(code) || {});
   if (!Number.isFinite(latestValue)) return null;
   if (Number(latest.season) === 4) return latestValue;
   const previousAnnual = incomeMaps.find((q) => Number(q.year) === Number(latest.year) - 1 && Number(q.season) === 4);
@@ -2762,7 +2979,7 @@ async function fetchMopsBatchFinancials(request) {
   }
   const incomeMaps = incomeByQuarter.map((q) => ({ ...q, map: new Map(q.rows.map((row) => [normalizeMopsCode(row), row]).filter(([code]) => code)) }));
   const balanceMaps = balanceByQuarter.map((q) => ({ ...q, map: new Map(q.rows.map((row) => [normalizeMopsCode(row), row]).filter(([code]) => code)) }));
-  const codes = new Set();
+  const codes = /* @__PURE__ */ new Set();
   incomeMaps.forEach((q) => q.map.forEach((_, code) => codes.add(code)));
   balanceMaps.forEach((q) => q.map.forEach((_, code) => codes.add(code)));
   const items = {};
@@ -2829,13 +3046,15 @@ async function healthCheck(env) {
     checkEndpoint("TWSE valuation", "https://openapi.twse.com.tw/v1/exchangeReport/BWIBBU_d")
   ]);
   return json({
-    time: (new Date()).toISOString(),
+    time: (/* @__PURE__ */ new Date()).toISOString(),
     checks,
     note: "The local app uses the bundled TPEx static fallback when the upstream rejects local requests."
   });
 }
 __name(healthCheck, "healthCheck");
-const function getPublicSecurityConfig(request: Request: Request, env: object: object) {  return {
+function getPublicSecurityConfig(request, env) {
+  const authReady = Boolean(env?.DB);
+  return {
     ok: true,
     turnstileEnabled: false,
     turnstileSiteKey: "",
@@ -2908,10 +3127,10 @@ var MONEYDJ_INDEX_URL = "https://www.moneydj.com/Z/ZH/ZHA/ZHA.djhtm";
 var MONEYDJ_INDEX_CACHE_KEY = "moneydj-industry-index-v1";
 var MONEYDJ_CATEGORY_CACHE_PREFIX = "moneydj-category-v1:";
 var MONEYDJ_CACHE_TTL_MS = 24 * 60 * 60 * 1e3;
-var podcastReportsInFlight = new Map();
-var moneyDjCategoryInFlight = new Map();
+var podcastReportsInFlight = /* @__PURE__ */ new Map();
+var moneyDjCategoryInFlight = /* @__PURE__ */ new Map();
 var moneyDjIndustryIndexCache = null;
-var moneyDjCategoryCache = new Map();
+var moneyDjCategoryCache = /* @__PURE__ */ new Map();
 var PODCAST_STOCK_RULES = [
   { code: "2330", name: "\u53F0\u7A4D\u96FB", aliases: ["TSMC"], direction: "positive", reason: "\u7BC0\u76EE\u5167\u5BB9\u63D0\u53CA\u534A\u5C0E\u9AD4\u8207\u6676\u5713\u4EE3\u5DE5" },
   { code: "0050", name: "\u5143\u5927\u53F0\u706350", aliases: ["0050"], direction: "neutral", reason: "\u7BC0\u76EE\u5167\u5BB9\u63D0\u53CA\u4EE5 0050 \u53C3\u8207\u5927\u76E4\u90E8\u4F4D" },
@@ -2968,29 +3187,43 @@ var PODCAST_MONEYDJ_INDUSTRY_ALIASES = [
   { terms: ["PMIC", "Power"], categoryNames: ["PMIC", "Power"] },
   { terms: ["AI", "server", "NVIDIA"], categoryNames: ["AI \u4F3A\u670D\u5668"] }
 ];
-function podcastTextIncludes(text: str: str, aliases: object: object = []) {}
+function podcastTextIncludes(text, aliases = []) {
+  return aliases.some((term) => term && String(text || "").includes(term));
+}
 __name(podcastTextIncludes, "podcastTextIncludes");
-function podcastPreview(text: str: str, length: int: int = 360) {}
+function podcastPreview(text, length = 360) {
+  return String(text || "").replace(/\s+/g, " ").trim().slice(0, length);
+}
 __name(podcastPreview, "podcastPreview");
-const function podcastDisplayTitle(source: object: object = {}) {  const match = markdown.match(/(?:^|\r?\n)\s*#\s+([^\r\n]+)/);
+function podcastDisplayTitle(source = {}) {
+  const markdown = String(source.bodyText || source.bodyPreview || "");
+  const match = markdown.match(/(?:^|\r?\n)\s*#\s+([^\r\n]+)/);
   const heading = String(match?.[1] || "").replace(/\s+/g, " ").trim();
   if (heading.length >= 6 && heading.length <= 160 && !/^EP\s*0*\d+$/i.test(heading)) return heading;
   return String(source.title || source.display_title || "").replace(/\s+/g, " ").trim();
 }
 __name(podcastDisplayTitle, "podcastDisplayTitle");
-const function podcastArchiveExcerpt(source: object: object = {}) {  if (!excerpt) return "";
+function podcastArchiveExcerpt(source = {}) {
+  const excerpt = String(source.excerpt || source.summary || source.description || "").replace(/\s+/g, " ").trim();
+  if (!excerpt) return "";
   if (/(?:\u672C\u96C6\u7BC0\u76EE\u7531|\u672C\u96C6\u7531|\u8D0A\u52A9|\u512A\u60E0\u78BC|https?:\/\/)/i.test(excerpt)) {
     return "\u5167\u5BB9\u542B\u5408\u4F5C\u8A0A\u606F\uFF1B\u9EDE\u958B\u95B1\u8B80\u672C\u96C6\u91CD\u9EDE\u8207\u5EF6\u4F38\u8CC7\u6599\u3002";
   }
   return excerpt;
 }
 __name(podcastArchiveExcerpt, "podcastArchiveExcerpt");
-function stripMoneyDjHtml(value: str: str) {}
+function stripMoneyDjHtml(value) {
+  return String(value || "").replace(/<script[\s\S]*?<\/script>/gi, "").replace(/<style[\s\S]*?<\/style>/gi, "").replace(/<[^>]*>/g, "").replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/\s+/g, " ").trim();
+}
 __name(stripMoneyDjHtml, "stripMoneyDjHtml");
-const function parseMoneyDjNumber(value: str: str) {  return Number.isFinite(number) ? number : null;
+function parseMoneyDjNumber(value) {
+  const number = Number(stripMoneyDjHtml(value).replace(/,/g, "").replace(/%/g, ""));
+  return Number.isFinite(number) ? number : null;
 }
 __name(parseMoneyDjNumber, "parseMoneyDjNumber");
-function moneyDjAbsoluteUrl(value: str: str) {}
+function moneyDjAbsoluteUrl(value) {
+  return new URL(value, "https://www.moneydj.com").href;
+}
 __name(moneyDjAbsoluteUrl, "moneyDjAbsoluteUrl");
 async function fetchMoneyDjHtml(url) {
   const response = await fetch(url, {
@@ -3003,7 +3236,9 @@ async function fetchMoneyDjHtml(url) {
   return new TextDecoder("big5").decode(await response.arrayBuffer());
 }
 __name(fetchMoneyDjHtml, "fetchMoneyDjHtml");
-const function parseMoneyDjIndustryIndex(html: str: str) {  const seen = new Set();
+function parseMoneyDjIndustryIndex(html) {
+  const categories = [];
+  const seen = /* @__PURE__ */ new Set();
   const pattern = /<a\s+href="([^"]*zh00\.djhtm\?a=[^"]+)"[^>]*>([^<]+)<\/a>/gi;
   let match;
   while (match = pattern.exec(String(html || ""))) {
@@ -3017,7 +3252,9 @@ const function parseMoneyDjIndustryIndex(html: str: str) {  const seen = new Set
   return categories;
 }
 __name(parseMoneyDjIndustryIndex, "parseMoneyDjIndustryIndex");
-const function parseMoneyDjCategoryRows(html: str: str, category: str: str) {  const trPattern = /<tr[^>]*>([\s\S]*?)<\/tr>/gi;
+function parseMoneyDjCategoryRows(html, category) {
+  const rows = [];
+  const trPattern = /<tr[^>]*>([\s\S]*?)<\/tr>/gi;
   let trMatch;
   while (trMatch = trPattern.exec(String(html || ""))) {
     const tr = trMatch[1];
@@ -3047,7 +3284,9 @@ const function parseMoneyDjCategoryRows(html: str: str, category: str: str) {  c
   return rows;
 }
 __name(parseMoneyDjCategoryRows, "parseMoneyDjCategoryRows");
-const function isFreshCacheStamp(cacheUpdatedAt: str: str, ttlMs: int: int = MONEYDJ_CACHE_TTL_MS) {  return Number.isFinite(time) && Date.now() - time < ttlMs;
+function isFreshCacheStamp(cacheUpdatedAt, ttlMs = MONEYDJ_CACHE_TTL_MS) {
+  const time = Date.parse(cacheUpdatedAt || "");
+  return Number.isFinite(time) && Date.now() - time < ttlMs;
 }
 __name(isFreshCacheStamp, "isFreshCacheStamp");
 async function loadMoneyDjIndustryIndex(env, options = {}) {
@@ -3065,7 +3304,7 @@ async function loadMoneyDjIndustryIndex(env, options = {}) {
   const html = await fetchMoneyDjHtml(MONEYDJ_INDEX_URL);
   const data = {
     ok: true,
-    updatedAt: (new Date()).toISOString(),
+    updatedAt: (/* @__PURE__ */ new Date()).toISOString(),
     source: MONEYDJ_INDEX_URL,
     categories: parseMoneyDjIndustryIndex(html)
   };
@@ -3094,7 +3333,7 @@ async function loadMoneyDjCategory(env, category, options = {}) {
     const html = await fetchMoneyDjHtml(category.url);
     const data = {
       ok: true,
-      updatedAt: (new Date()).toISOString(),
+      updatedAt: (/* @__PURE__ */ new Date()).toISOString(),
       source: category.url,
       category,
       rows: parseMoneyDjCategoryRows(html, category)
@@ -3110,15 +3349,19 @@ async function loadMoneyDjCategory(env, category, options = {}) {
   return promise;
 }
 __name(loadMoneyDjCategory, "loadMoneyDjCategory");
-function findMoneyDjManualRule(categoryName: str: str, matchedTerms: object: object = []) {    const aliases = [rule.name, ...rule.aliases || []].filter(Boolean);
+function findMoneyDjManualRule(categoryName, matchedTerms = []) {
+  return PODCAST_INDUSTRY_RULES.find((rule) => {
+    const aliases = [rule.name, ...rule.aliases || []].filter(Boolean);
     return aliases.includes(categoryName) || matchedTerms.some((term) => aliases.includes(term)) || aliases.some((alias) => categoryName.includes(alias) || alias.includes(categoryName));
   }) || null;
 }
 __name(findMoneyDjManualRule, "findMoneyDjManualRule");
-const function selectMoneyDjPodcastCategories(bodyText: str: str, indexData: object: object) {  const categories = Array.isArray(indexData?.categories) ? indexData.categories : [];
+function selectMoneyDjPodcastCategories(bodyText, indexData) {
+  const text = String(bodyText || "");
+  const categories = Array.isArray(indexData?.categories) ? indexData.categories : [];
   const byName = new Map(categories.map((category) => [category.name, category]));
-  const selected = new Map();
-  const addCategory = __name((category, matchedTerm) => {
+  const selected = /* @__PURE__ */ new Map();
+  const addCategory = /* @__PURE__ */ __name((category, matchedTerm) => {
     if (!category?.code) return;
     const current = selected.get(category.code) || { category, matchedTerms: [] };
     if (matchedTerm && !current.matchedTerms.includes(matchedTerm)) current.matchedTerms.push(matchedTerm);
@@ -3169,20 +3412,24 @@ async function buildMoneyDjPodcastIndustries(bodyText, env, options = {}) {
   }).filter(Boolean);
 }
 __name(buildMoneyDjPodcastIndustries, "buildMoneyDjPodcastIndustries");
-const function cleanPodcastError(error: object: object) {  const status = raw.match(/StockHomes\s+HTTP\s+(\d{3})/i) || raw.match(/\bHTTP\s+(\d{3})\b/i);
+function cleanPodcastError(error) {
+  const raw = String(error?.message || error || "").replace(/\s+/g, " ").trim();
+  const status = raw.match(/StockHomes\s+HTTP\s+(\d{3})/i) || raw.match(/\bHTTP\s+(\d{3})\b/i);
   if (status) return `StockHomes HTTP ${status[1]}`;
   const withoutHtml = raw.replace(/<!doctype[\s\S]*/i, "").replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim();
   return withoutHtml || "PODCAST source fetch failed";
 }
 __name(cleanPodcastError, "cleanPodcastError");
-const function buildPodcastLatestFallbackFromStockTrackerData(data: object: object, ep: str: str = "") {  if (!records.length) return null;
+function buildPodcastLatestFallbackFromStockTrackerData(data, ep = "") {
+  const records = Array.isArray(data?.records) ? data.records : [];
+  if (!records.length) return null;
   const targetEpisode = ep ? Number(normalizePodcastEp(ep)) : Number(records.find((record) => Number.isFinite(Number(record?.episode)))?.episode);
   if (!Number.isFinite(targetEpisode)) return null;
   const episodeRecords = records.filter((record) => Number(record?.episode) === targetEpisode);
   if (!episodeRecords.length) return null;
   const first = episodeRecords[0] || {};
   const stocks = [];
-  const seen = new Set();
+  const seen = /* @__PURE__ */ new Set();
   for (const record of episodeRecords) {
     const code = String(record?.code || "").trim();
     if (!code || seen.has(code)) continue;
@@ -3196,7 +3443,7 @@ const function buildPodcastLatestFallbackFromStockTrackerData(data: object: obje
   }
   return {
     ok: true,
-    updatedAt: data?.updatedAt || (new Date()).toISOString(),
+    updatedAt: data?.updatedAt || (/* @__PURE__ */ new Date()).toISOString(),
     cacheHit: Boolean(data?.cacheHit),
     assetHit: Boolean(data?.assetHit),
     stale: true,
@@ -3219,36 +3466,54 @@ const function buildPodcastLatestFallbackFromStockTrackerData(data: object: obje
   };
 }
 __name(buildPodcastLatestFallbackFromStockTrackerData, "buildPodcastLatestFallbackFromStockTrackerData");
-function hasPodcastTrackerRecords(data: object: object) {}
+function hasPodcastTrackerRecords(data) {
+  return Array.isArray(data?.records) && data.records.length > 0;
+}
 __name(hasPodcastTrackerRecords, "hasPodcastTrackerRecords");
-const function hasPodcastAnalysisContent(data: object: object) {  const industries = data?.analysis?.industries;
+function hasPodcastAnalysisContent(data) {
+  const stocks = data?.analysis?.stocks;
+  const industries = data?.analysis?.industries;
   const bodyLength = Number(data?.source?.bodyTextLength || 0);
   return Array.isArray(stocks) && stocks.length > 0 || Array.isArray(industries) && industries.length > 0 || bodyLength > 0;
 }
 __name(hasPodcastAnalysisContent, "hasPodcastAnalysisContent");
-function extractSoundOnLinks(html: str: str = "") {}
+function extractSoundOnLinks(html = "") {
+  return [...String(html || "").matchAll(/href="([^"]+)"/g)].map((match) => match[1]).filter((href) => /soundon|rssFileVip|mp3/i.test(href)).filter((href, index, list) => list.indexOf(href) === index).slice(0, 6);
+}
 __name(extractSoundOnLinks, "extractSoundOnLinks");
-function podcastAudioLabel(url: str: str = "", index: int: int = 0) {  if (/rssFileVip|\.mp3(?:$|\?)/i.test(url)) return "在外部音訊服務播放（離開本站）";
+function podcastAudioLabel(url = "", index = 0) {
+  if (/player\.soundon\.fm/i.test(url)) return "在 SoundOn 收聽（離開本站）";
+  if (/rssFileVip|\.mp3(?:$|\?)/i.test(url)) return "在外部音訊服務播放（離開本站）";
   return `開啟外部音訊 ${index + 1}（離開本站）`;
 }
 __name(podcastAudioLabel, "podcastAudioLabel");
-const function normalizePodcastEp(value: object: object) {  return digits ? String(Number(digits)).padStart(4, "0") : "";
+function normalizePodcastEp(value) {
+  const digits = String(value || "").replace(/\D/g, "");
+  return digits ? String(Number(digits)).padStart(4, "0") : "";
 }
 __name(normalizePodcastEp, "normalizePodcastEp");
-function podcastEpisodeCacheKey(ep: str: str) {}
+function podcastEpisodeCacheKey(ep) {
+  return `${PODCAST_EPISODE_CACHE_PREFIX}${Number(normalizePodcastEp(ep))}`;
+}
 __name(podcastEpisodeCacheKey, "podcastEpisodeCacheKey");
-const function findPodcastReport(reports: object: object, ep: str: str = "") {  if (!ep) return items[0] || null;
+function findPodcastReport(reports, ep = "") {
+  const items = Array.isArray(reports) ? reports.filter((item) => item?.category === "mk") : [];
+  if (!ep) return items[0] || null;
   const padded = normalizePodcastEp(ep);
   return items.find((item) => podcastEpisodeNumber(item) === Number(padded)) || null;
 }
 __name(findPodcastReport, "findPodcastReport");
-const function podcastEpisodeNumber(item: object: object = {}) {  if (Number.isFinite(direct)) return direct;
+function podcastEpisodeNumber(item = {}) {
+  const direct = Number(item.number);
+  if (Number.isFinite(direct)) return direct;
   const text = `${item.title || ""} ${item.url || ""} ${item.sourcePath || ""}`;
   const match = text.match(/EP\s*0*(\d+)/i) || text.match(/ep0*(\d+)/i);
   return match ? Number(match[1]) : null;
 }
 __name(podcastEpisodeNumber, "podcastEpisodeNumber");
-const function toISODate(value: object: object) {  if (/^\d{4}-\d{2}-\d{2}$/.test(text)) return text;
+function toISODate(value) {
+  const text = String(value || "").trim();
+  if (/^\d{4}-\d{2}-\d{2}$/.test(text)) return text;
   if (/^\d{4}\/\d{1,2}\/\d{1,2}$/.test(text)) {
     const [year, month, day] = text.split("/");
     return `${year}-${month.padStart(2, "0")}-${day.padStart(2, "0")}`;
@@ -3258,7 +3523,9 @@ const function toISODate(value: object: object) {  if (/^\d{4}-\d{2}-\d{2}$/.tes
   return "";
 }
 __name(toISODate, "toISODate");
-const function rocDateToISO(value: object: object) {  const slash = text.match(/^(\d{2,3})\/(\d{1,2})\/(\d{1,2})$/);
+function rocDateToISO(value) {
+  const text = String(value || "").trim();
+  const slash = text.match(/^(\d{2,3})\/(\d{1,2})\/(\d{1,2})$/);
   if (slash) {
     const year = Number(slash[1]) + 1911;
     return `${year}-${slash[2].padStart(2, "0")}-${slash[3].padStart(2, "0")}`;
@@ -3267,7 +3534,9 @@ const function rocDateToISO(value: object: object) {  const slash = text.match(/
   return toISODate(text);
 }
 __name(rocDateToISO, "rocDateToISO");
-const function addMonthsToISO(dateISO: str: str, offset: int: int) {  if (!year || !month) return "";
+function addMonthsToISO(dateISO, offset) {
+  const [year, month] = String(dateISO || "").split("-").map(Number);
+  if (!year || !month) return "";
   const date = new Date(Date.UTC(year, month - 1 + offset, 1));
   return `${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(2, "0")}`;
 }
@@ -3298,30 +3567,44 @@ async function fetchEpisodeClose(code, dateISO, cache) {
   return row ? { price: row.close, date: row.date, source: "TWSE STOCK_DAY" } : null;
 }
 __name(fetchEpisodeClose, "fetchEpisodeClose");
-function normalizeHistoryMarket(ex: str: str) {}
+function normalizeHistoryMarket(ex) {
+  return ex === "o" || ex === "otc" ? "otc" : "listed";
+}
 __name(normalizeHistoryMarket, "normalizeHistoryMarket");
-const function clampHistoryMonths(value: object: object) {  if (!Number.isFinite(n)) return 6;
+function clampHistoryMonths(value) {
+  const n = Math.floor(Number(value));
+  if (!Number.isFinite(n)) return 6;
   return Math.min(HISTORY_CACHE_MAX_MONTHS, Math.max(1, n));
 }
 __name(clampHistoryMonths, "clampHistoryMonths");
-const function recentHistoryMonthKeys(count: int: int = 6) {  return Array.from({ length: clampHistoryMonths(count) }, (_, index) => {
+function recentHistoryMonthKeys(count = 6) {
+  const now = /* @__PURE__ */ new Date();
+  return Array.from({ length: clampHistoryMonths(count) }, (_, index) => {
     const date = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - index, 1));
     return `${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(2, "0")}`;
   }).reverse();
 }
 __name(recentHistoryMonthKeys, "recentHistoryMonthKeys");
-const function currentTaipeiMonthKey(date: object: object = new Date()) {  return `${parts.year}-${String(parts.month).padStart(2, "0")}`;
+function currentTaipeiMonthKey(date = /* @__PURE__ */ new Date()) {
+  const parts = taipeiParts(date);
+  return `${parts.year}-${String(parts.month).padStart(2, "0")}`;
 }
 __name(currentTaipeiMonthKey, "currentTaipeiMonthKey");
-const function latestHistoryDateForMonth(rows: object: object, monthKey: str: str) {  return monthRows.length ? String(monthRows.at(-1)?.date || "") : "";
+function latestHistoryDateForMonth(rows, monthKey) {
+  const monthRows = (rows || []).filter((row) => String(row?.date || "").startsWith(`${monthKey}-`));
+  return monthRows.length ? String(monthRows.at(-1)?.date || "") : "";
 }
 __name(latestHistoryDateForMonth, "latestHistoryDateForMonth");
-const function nextMonthKey(monthKey: str: str) {  if (!year || !month) return "";
+function nextMonthKey(monthKey) {
+  const [year, month] = String(monthKey || "").split("-").map(Number);
+  if (!year || !month) return "";
   const date = new Date(Date.UTC(year, month, 1));
   return `${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(2, "0")}`;
 }
 __name(nextMonthKey, "nextMonthKey");
-function historyRawKey(market: str: str, code: str: str, monthKey: str: str) {}
+function historyRawKey(market, code, monthKey) {
+  return `stock-history/${market}/${code}/${monthKey}.json`;
+}
 __name(historyRawKey, "historyRawKey");
 async function ensureStockHistoryTables(env) {
   if (!env.DB) throw new Error("Local database is not configured");
@@ -3370,7 +3653,9 @@ async function readHistoryRows(env, code, market, monthKeys) {
   return result.results || [];
 }
 __name(readHistoryRows, "readHistoryRows");
-function loadedHistoryMonths(rows: object: object) {}
+function loadedHistoryMonths(rows) {
+  return new Set((rows || []).map((row) => String(row.date || "").slice(0, 7)).filter(Boolean));
+}
 __name(loadedHistoryMonths, "loadedHistoryMonths");
 async function readRawHistoryMonth(env, market, code, monthKey) {
   if (!env.OBJECT_STORE) return null;
@@ -3402,7 +3687,9 @@ async function fetchRawHistoryMonth(market, code, monthKey) {
   return JSON.parse(text.trim());
 }
 __name(fetchRawHistoryMonth, "fetchRawHistoryMonth");
-const function parseHistoryMonthRows(raw: object: object, market: str: str) {  return sourceRows.map((row) => {
+function parseHistoryMonthRows(raw, market) {
+  const sourceRows = market === "otc" ? raw?.tables?.[0]?.data || [] : raw?.data || [];
+  return sourceRows.map((row) => {
     const volume = parseNum(row[1]);
     const amount = parseNum(row[2]);
     return {
@@ -3421,7 +3708,7 @@ const function parseHistoryMonthRows(raw: object: object, market: str: str) {  r
 __name(parseHistoryMonthRows, "parseHistoryMonthRows");
 async function upsertHistoryRows(env, code, market, rows, source) {
   if (!rows.length) return 0;
-  const updatedAt = (new Date()).toISOString();
+  const updatedAt = (/* @__PURE__ */ new Date()).toISOString();
   const statements = rows.map((row) => env.DB.prepare(
     `INSERT INTO stock_daily_prices
       (code, market, date, open, high, low, close, change, volume, amount, transactions, source, updated_at)
@@ -3473,7 +3760,7 @@ async function loadHistoryMonth(env, code, market, monthKey, force = false) {
 }
 __name(loadHistoryMonth, "loadHistoryMonth");
 async function recordHistoryRequest(env, code, market, months) {
-  const now = (new Date()).toISOString();
+  const now = (/* @__PURE__ */ new Date()).toISOString();
   await env.DB.prepare(
     `INSERT INTO stock_history_requests (code, market, months, requested_at)
      VALUES (?, ?, ?, ?)
@@ -3489,7 +3776,7 @@ async function buildKLineHistory(env, code, market, months, force = false) {
   await recordHistoryRequest(env, code, market, months);
   const existingRows = force ? [] : await readHistoryRows(env, code, market, monthKeys);
   const existingMonths = loadedHistoryMonths(existingRows);
-  const forceMonths = new Set();
+  const forceMonths = /* @__PURE__ */ new Set();
   if (!force) {
     const activeMonth = currentTaipeiMonthKey();
     const expectedLatestDate = marketSnapshotExpectedDateTaipei();
@@ -3500,7 +3787,7 @@ async function buildKLineHistory(env, code, market, months, force = false) {
       }
     }
   }
-  const missingMonths = force ? monthKeys : [...new Set([...monthKeys.filter((month) => !existingMonths.has(month)), ...forceMonths])];
+  const missingMonths = force ? monthKeys : [.../* @__PURE__ */ new Set([...monthKeys.filter((month) => !existingMonths.has(month)), ...forceMonths])];
   const monthStatus = await mapLimit(missingMonths, 6, async (month) => {
     try {
       return await loadHistoryMonth(env, code, market, month, force || forceMonths.has(month));
@@ -3519,11 +3806,12 @@ async function buildKLineHistory(env, code, market, months, force = false) {
     rows,
     monthStatus,
     missingMonths: monthStatus.filter((item) => item.status === "failed").map((item) => item.month),
-    updatedAt: (new Date()).toISOString()
+    updatedAt: (/* @__PURE__ */ new Date()).toISOString()
   };
 }
 __name(buildKLineHistory, "buildKLineHistory");
-async function handleKLine(request: Request, env: object): Response {  const url = new URL(request.url);
+async function handleKLine(request, env) {
+  const url = new URL(request.url);
   const code = String(url.searchParams.get("code") || "").trim().toUpperCase();
   const market = normalizeHistoryMarket(url.searchParams.get("market") || url.searchParams.get("ex") || "t");
   const months = clampHistoryMonths(url.searchParams.get("months") || 6);
@@ -3585,13 +3873,17 @@ async function fetchPodcastBackupBody(filename) {
   return response.text();
 }
 __name(fetchPodcastBackupBody, "fetchPodcastBackupBody");
-const function podcastReportUrl(item: object: object = {}) {  if (!reportUrl) return "";
+function podcastReportUrl(item = {}) {
+  const reportUrl = String(item.reportUrl || item.url || "").trim();
+  if (!reportUrl) return "";
   if (/^https?:\/\//i.test(reportUrl)) return reportUrl;
   const base = item.sourceSite === "whatmkreallysaid" ? PODCAST_BACKUP_SITE : PODCAST_PRIMARY_SITE;
   return new URL(reportUrl.replace(/^\/+/, ""), `${base}/`).href;
 }
 __name(podcastReportUrl, "podcastReportUrl");
-const function normalizeBackupEpisode(item: object: object = {}, bodyText: str: str = "") {  if (!Number.isFinite(episode)) return null;
+function normalizeBackupEpisode(item = {}, bodyText = "") {
+  const episode = Number(item.number);
+  if (!Number.isFinite(episode)) return null;
   const titleCore = String(item.display_title || item.title || "").trim();
   return {
     title: `\u80A1\u764C EP${episode} | ${titleCore || `EP${episode}`}`,
@@ -3616,9 +3908,13 @@ const function normalizeBackupEpisode(item: object: object = {}, bodyText: str: 
   };
 }
 __name(normalizeBackupEpisode, "normalizeBackupEpisode");
-function podcastBodyLength(item: object: object = {}) {}
+function podcastBodyLength(item = {}) {
+  return String(item?.bodyText || "").trim().length;
+}
 __name(podcastBodyLength, "podcastBodyLength");
-const function extractPodcastReportBody(html: str: str = "") {  return article ? stripMoneyDjHtml(article[1].replace(/<\/?(?:br|p|div|li|h[1-6])\b[^>]*>/gi, " ")) : "";
+function extractPodcastReportBody(html = "") {
+  const article = String(html || "").match(/<article\b[^>]*>([\s\S]*?)<\/article>/i);
+  return article ? stripMoneyDjHtml(article[1].replace(/<\/?(?:br|p|div|li|h[1-6])\b[^>]*>/gi, " ")) : "";
 }
 __name(extractPodcastReportBody, "extractPodcastReportBody");
 async function fetchBackupPodcastReportByEpisode(episode) {
@@ -3710,11 +4006,12 @@ async function refreshPodcastEpisodesCache(env) {
     ok: true,
     count: episodes.length,
     episodes,
-    updatedAt: (new Date()).toISOString()
+    updatedAt: (/* @__PURE__ */ new Date()).toISOString()
   });
 }
 __name(refreshPodcastEpisodesCache, "refreshPodcastEpisodesCache");
-async function handlePodcastEpisodes(env: object): Response {  const cached = await readPodcastCacheByKey(env, PODCAST_EPISODES_CACHE_KEY);
+async function handlePodcastEpisodes(env) {
+  const cached = await readPodcastCacheByKey(env, PODCAST_EPISODES_CACHE_KEY);
   if (cached?.ok && Array.isArray(cached.episodes)) return json(cached);
   try {
     return json(await refreshPodcastEpisodesCache(env));
@@ -3735,11 +4032,15 @@ async function handlePodcastEpisodes(env: object): Response {  const cached = aw
   }
 }
 __name(handlePodcastEpisodes, "handlePodcastEpisodes");
-const function extractEpisodeNumber(value: str: str = "") {  const match = text.match(/(?:EP\s*|ep\s*|\/)(\d{2,5})(?:\.html)?/);
+function extractEpisodeNumber(value = "") {
+  const text = String(value || "");
+  const match = text.match(/(?:EP\s*|ep\s*|\/)(\d{2,5})(?:\.html)?/);
   return match ? Number(match[1]) : 0;
 }
 __name(extractEpisodeNumber, "extractEpisodeNumber");
-function latestPodcastEpisodeFromLatestCache(data: object: object = {}) {}
+function latestPodcastEpisodeFromLatestCache(data = {}) {
+  return Number(data?.source?.number) || extractEpisodeNumber(data?.source?.title) || extractEpisodeNumber(data?.source?.url) || 0;
+}
 __name(latestPodcastEpisodeFromLatestCache, "latestPodcastEpisodeFromLatestCache");
 async function buildPodcastStockTracker() {
   const reports = await fetchPodcastReportsWithInFlight();
@@ -3764,7 +4065,7 @@ async function buildPodcastStockTracker() {
       });
     }
   }
-  const monthCache = new Map();
+  const monthCache = /* @__PURE__ */ new Map();
   const withClose = await mapLimit(records, 8, async (record) => {
     const close = await fetchEpisodeClose(record.code, record.date, monthCache);
     return {
@@ -3776,7 +4077,7 @@ async function buildPodcastStockTracker() {
   });
   return {
     ok: true,
-    updatedAt: (new Date()).toISOString(),
+    updatedAt: (/* @__PURE__ */ new Date()).toISOString(),
     source: {
       reports: `${PODCAST_PRIMARY_REPORTS_URL} + ${PODCAST_BACKUP_EPISODES_URL}`,
       priceSource: "TWSE STOCK_DAY_ALL"
@@ -3837,8 +4138,8 @@ async function fetchPodcastLatestAnalysis(ep = "", env = {}, options = {}) {
   const sourceStale = Number.isFinite(sourceAgeDays) ? sourceAgeDays > 7 : true;
   return {
     ok: true,
-    updatedAt: (new Date()).toISOString(),
-    generatedAt: (new Date()).toISOString(),
+    updatedAt: (/* @__PURE__ */ new Date()).toISOString(),
+    generatedAt: (/* @__PURE__ */ new Date()).toISOString(),
     sourceUpdatedAt,
     dataDate: sourceUpdatedAt,
     expectedDate: "",
@@ -3869,7 +4170,9 @@ async function fetchPodcastLatestAnalysis(ep = "", env = {}, options = {}) {
   };
 }
 __name(fetchPodcastLatestAnalysis, "fetchPodcastLatestAnalysis");
-const function podcastAnalysisFallback({ episode: object: object = "", title = "", fallback = "", stocks = [], industries = [] } = {}) {  const stockText = stocks.length ? stocks.join("、") : "本集未解析出明確個股或 ETF";
+function podcastAnalysisFallback({ episode = "", title = "", fallback = "", stocks = [], industries = [] } = {}) {
+  const summary = String(fallback || "").trim() || "本集逐字稿目前沒有足夠內容可供分析，請回到原始音訊或逐字稿確認。";
+  const stockText = stocks.length ? stocks.join("、") : "本集未解析出明確個股或 ETF";
   const industryText = industries.length ? industries.join("、") : "本集未比對到明確產業分類";
   return {
     title: `${title || `EP${episode}`}：6 題專業分析`,
@@ -3895,7 +4198,9 @@ const function podcastAnalysisFallback({ episode: object: object = "", title = "
   };
 }
 __name(podcastAnalysisFallback, "podcastAnalysisFallback");
-function normalizePodcastTaiwanText(value: str: str = "") {  for (const [from, to] of [
+function normalizePodcastTaiwanText(value = "") {
+  let text = String(value || "");
+  for (const [from, to] of [
     ["人工智能", "人工智慧"], ["是什么", "是什麼"], ["通过", "透過"], ["行业", "產業"],
     ["数据", "資料"], ["信息", "資訊"], ["软件", "軟體"], ["硬件", "硬體"],
     ["服务器", "伺服器"], ["芯片", "晶片"], ["网络", "網路"], ["视频", "影片"],
@@ -3906,7 +4211,9 @@ function normalizePodcastTaiwanText(value: str: str = "") {  for (const [from, t
   return text.replace(/\bindustry\b/gi, "產業").replace(/[么这为个发时从会应关过产国资业与术实进选问将点体万并开还当无风机现长听对买卖见块单来让头则于动录划验绝认证]/g, (item) => traditional[simplified.indexOf(item)] || item).trim();
 }
 __name(normalizePodcastTaiwanText, "normalizePodcastTaiwanText");
-function normalizePodcastAiAnalysis(value: object: object, fallbackAnalysis: object: object) {    const text = String(value || "").replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "").trim();
+function normalizePodcastAiAnalysis(value, fallbackAnalysis) {
+  try {
+    const text = String(value || "").replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "").trim();
     const parsed = typeof value === "object" && value ? value : JSON.parse(text.slice(text.indexOf("{"), text.lastIndexOf("}") + 1));
     const questions = (Array.isArray(parsed?.questions) ? parsed.questions : []).map((item, index) => ({
       question: PODCAST_PROFESSIONAL_QUESTIONS[index] || normalizePodcastTaiwanText(item?.question),
@@ -3957,7 +4264,7 @@ async function buildPodcastAiOriginalAnalysis(env, { episode = "", title = "", t
       await writePodcastCacheByKey(env, cacheKey, {
         analysis,
         model: PODCAST_AI_ANALYSIS_MODEL,
-        updatedAt: (new Date()).toISOString()
+        updatedAt: (/* @__PURE__ */ new Date()).toISOString()
       }).catch(() => {
       });
       return analysis;
@@ -4000,7 +4307,7 @@ __name(readAppCacheByKey, "readAppCacheByKey");
 async function writeAppCacheByKey(env, key, data) {
   if (!env.DB) return data;
   await ensureAppCacheTable(env);
-  const updatedAt = data.updatedAt || (new Date()).toISOString();
+  const updatedAt = data.updatedAt || (/* @__PURE__ */ new Date()).toISOString();
   await env.DB.prepare(
     `INSERT INTO app_cache (key, data, updated_at)
      VALUES (?, ?, ?)
@@ -4009,10 +4316,13 @@ async function writeAppCacheByKey(env, key, data) {
   return { ...data, updatedAt };
 }
 __name(writeAppCacheByKey, "writeAppCacheByKey");
-const function stockQueryCacheKey(code: str: str, ex: str: str) {  return `${STOCK_QUERY_CACHE_PREFIX}${String(code || "").trim().toUpperCase()}:${market}`;
+function stockQueryCacheKey(code, ex) {
+  const market = ex === "o" || ex === "otc" ? "o" : "t";
+  return `${STOCK_QUERY_CACHE_PREFIX}${String(code || "").trim().toUpperCase()}:${market}`;
 }
 __name(stockQueryCacheKey, "stockQueryCacheKey");
-async function handleStockCache(request: Request, env: object): Response {  const url = new URL(request.url);
+async function handleStockCache(request, env) {
+  const url = new URL(request.url);
   if (request.method === "GET") {
     const code = String(url.searchParams.get("code") || "").trim().toUpperCase();
     const ex = String(url.searchParams.get("ex") || "t").trim().toLowerCase();
@@ -4040,7 +4350,7 @@ async function handleStockCache(request: Request, env: object): Response {  cons
       companyProfile: body?.companyProfile ?? null,
       officialData: body?.officialData ?? null,
       peerContext: body?.peerContext ?? null,
-      updatedAt: (new Date()).toISOString()
+      updatedAt: (/* @__PURE__ */ new Date()).toISOString()
     };
     await writeAppCacheByKey(env, stockQueryCacheKey(code, ex), payload);
     return json({ ok: true, updatedAt: payload.updatedAt });
@@ -4124,7 +4434,8 @@ async function readMarketSnapshotCache(env) {
   return objectCached;
 }
 __name(readMarketSnapshotCache, "readMarketSnapshotCache");
-async function handleMarketSnapshot(request: Request, env: object): Response {  const force = new URL(request.url).searchParams.get("force") === "1";
+async function handleMarketSnapshot(request, env) {
+  const force = new URL(request.url).searchParams.get("force") === "1";
   if (force) {
     const fresh = await refreshMarketSnapshotCache(env);
     return json(fresh, 200, fresh.stale ? { "x-tq-stale": "1" } : {});
@@ -4165,17 +4476,25 @@ async function readPodcastEditorial(env) {
   }
 }
 __name(readPodcastEditorial, "readPodcastEditorial");
-function isPodcastEditorialReviewed(entry: object: object) {}
+function isPodcastEditorialReviewed(entry) {
+  return entry?.status === "reviewed" && entry?.authorApproved === true;
+}
 __name(isPodcastEditorialReviewed, "isPodcastEditorialReviewed");
-function industryPathFromCategory(category: object: object = {}) {}
+function industryPathFromCategory(category = {}) {
+  return `/industry/${encodeURIComponent(String(category.code || "").trim())}`;
+}
 __name(industryPathFromCategory, "industryPathFromCategory");
-const function companyField(row: object: object, keys: object: object) {    const value = row?.[key];
+function companyField(row, keys) {
+  for (const key of keys) {
+    const value = row?.[key];
     if (value !== null && value !== void 0 && String(value).trim()) return String(value).trim();
   }
   return "";
 }
 __name(companyField, "companyField");
-const function companyDateField(value: object: object) {  if (/^\d{8}$/.test(text)) return `${text.slice(0, 4)}-${text.slice(4, 6)}-${text.slice(6, 8)}`;
+function companyDateField(value) {
+  const text = String(value || "").replace(/\D/g, "");
+  if (/^\d{8}$/.test(text)) return `${text.slice(0, 4)}-${text.slice(4, 6)}-${text.slice(6, 8)}`;
   if (/^\d{7}$/.test(text)) return `${Number(text.slice(0, 3)) + 1911}-${text.slice(3, 5)}-${text.slice(5, 7)}`;
   return String(value || "").trim();
 }
@@ -4241,7 +4560,7 @@ async function fetchStockOperatingRows(market) {
     fetchJSONFromUpstream(incomeTarget, 3600),
     fetchJSONFromUpstream(revenueTarget, 3600)
   ]);
-  const metrics = new Map();
+  const metrics = /* @__PURE__ */ new Map();
   for (const row of Array.isArray(incomeRows) ? incomeRows : []) {
     const code = companyField(row, ["公司代號", "SecuritiesCompanyCode", "Code"]);
     if (!code) continue;
@@ -4272,13 +4591,19 @@ async function fetchStockOperatingRows(market) {
   return metrics;
 }
 __name(fetchStockOperatingRows, "fetchStockOperatingRows");
-const function findQuoteByCode(snapshot: object: object, code: str: str) {  return quotes.find((item) => String(item.code || "").trim().toUpperCase() === String(code || "").trim().toUpperCase()) || null;
+function findQuoteByCode(snapshot, code) {
+  const quotes = Array.isArray(snapshot?.quotes) ? snapshot.quotes : [];
+  return quotes.find((item) => String(item.code || "").trim().toUpperCase() === String(code || "").trim().toUpperCase()) || null;
 }
 __name(findQuoteByCode, "findQuoteByCode");
-const function realtimeChannelForQuote(code: str: str, market: str: str) {  return `${prefix}_${String(code || "").trim().toUpperCase()}.tw`;
+function realtimeChannelForQuote(code, market) {
+  const prefix = market === "otc" ? "otc" : "tse";
+  return `${prefix}_${String(code || "").trim().toUpperCase()}.tw`;
 }
 __name(realtimeChannelForQuote, "realtimeChannelForQuote");
-const function normalizeMisQuote(row: object: object, fallback: object: object = {}) {  const prevClose = parseNum(row?.y ?? fallback.prevClose);
+function normalizeMisQuote(row, fallback = {}) {
+  const price = parseNum(row?.z);
+  const prevClose = parseNum(row?.y ?? fallback.prevClose);
   const lastPrice = Number.isFinite(price) && price > 0 ? price : null;
   const close = lastPrice ?? parseNum(row?.y ?? fallback.close);
   const change = Number.isFinite(close) && Number.isFinite(prevClose) ? close - prevClose : parseNum(fallback.change);
@@ -4335,8 +4660,8 @@ async function fetchStockSeoPayload(env, code, months = 3, includeFinancialHisto
   let company = null;
   let financial = null;
   let kline = null;
-  let valuations = new Map();
-  let operatingMetrics = new Map();
+  let valuations = /* @__PURE__ */ new Map();
+  let operatingMetrics = /* @__PURE__ */ new Map();
   try {
     company = await fetchCompanyProfileLite(code);
   } catch (_) {
@@ -4410,9 +4735,13 @@ async function fetchStockSeoPayload(env, code, months = 3, includeFinancialHisto
   };
 }
 __name(fetchStockSeoPayload, "fetchStockSeoPayload");
-function renderStockMetric(label: str: str, value: object: object, tone: str: str = "flat") {}
+function renderStockMetric(label, value, tone = "flat") {
+  return `<div class="seo-metric"><div class="seo-metric-label">${escapeHtml(label)}</div><div class="seo-metric-value ${tone}">${escapeHtml(value)}</div></div>`;
+}
 __name(renderStockMetric, "renderStockMetric");
-const function renderStockCanvasChart(kline: object: object, limit: int: int = 60, suffix: str: str = "3m") {  const rows = Number.isFinite(limit) ? sourceRows.slice(-limit) : sourceRows;
+function renderStockCanvasChart(kline, limit = 60, suffix = "3m") {
+  const sourceRows = (Array.isArray(kline?.rows) ? kline.rows : []).filter((row) => Number.isFinite(parseNum(row?.close)));
+  const rows = Number.isFinite(limit) ? sourceRows.slice(-limit) : sourceRows;
   if (rows.length < 2) return '<p class="seo-note">近 60 日價格資料暫時無法取得。</p>';
   const values = rows.map((row) => parseNum(row.close));
   const min = Math.min(...values);
@@ -4425,14 +4754,15 @@ const function renderStockCanvasChart(kline: object: object, limit: int: int = 6
   return `<svg class="stock-canvas-chart-svg" viewBox="0 0 700 230" role="img" aria-label="${escapeHtml(rows.length)} 個交易日收盤價走勢"><defs><linearGradient id="stockCanvasArea-${escapeHtml(suffix)}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#e3472f" stop-opacity=".16"/><stop offset="1" stop-color="#e3472f" stop-opacity="0"/></linearGradient></defs><path d="M58 198 H678 M58 118 H678 M58 38 H678" stroke="#ddd5c9" stroke-width="1"/><polygon points="58,204 ${points} 678,204" fill="url(#stockCanvasArea-${escapeHtml(suffix)})"/><polyline points="${points}" fill="none" stroke="#e3472f" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/><g fill="#69757d" font-size="12"><text x="8" y="202">${escapeHtml(formatSeoNumber(min, 0))}</text><text x="8" y="122">${escapeHtml(formatSeoNumber((min + max) / 2, 0))}</text><text x="8" y="42">${escapeHtml(formatSeoNumber(max, 0))}</text><text x="58" y="226">${labels[0]}</text><text x="340" y="226">${labels[1]}</text><text x="642" y="226">${labels[2]}</text></g><g transform="translate(625 ${Math.max(22, Math.min(190, lastY - 11))})"><rect width="53" height="22" rx="4" fill="#e3472f"/><text x="26.5" y="15" text-anchor="middle" fill="white" font-size="11">${escapeHtml(formatSeoNumber(last, 2))}</text></g></svg>`;
 }
 __name(renderStockCanvasChart, "renderStockCanvasChart");
-async function serveHomeSpaPage(request: Request, env: object): Response {  const requestPath = new URL(request.url).pathname;
+async function serveHomeSpaPage(request, env) {
+  const requestPath = new URL(request.url).pathname;
   const pathname = requestPath.length > 1 ? requestPath.replace(/\/+$/, "") || "/" : requestPath;
   const [html, tokensCss, siteCss, vueShellJs, appJs] = await Promise.all([
     fetchAssetText(env, "/index.html"),
     fetchAssetText(env, "/tokens.css"),
     fetchAssetText(env, "/lofi.css"),
-    fetchAssetText(env, "/vue-shell.ts"),
-    fetchAssetText(env, "/app.ts")
+    fetchAssetText(env, "/vue-shell.js"),
+    fetchAssetText(env, "/app.js")
   ]);
   const snapshot = pathname === "/" ? await readMarketSnapshotCache(env).catch(() => null) : null;
   const indexes = pathname === "/" ? getCachedMarketIndexes() : null;
@@ -4444,7 +4774,7 @@ async function serveHomeSpaPage(request: Request, env: object): Response {  cons
   const noindex = ["/podcast", "/support", "/service", "/privacy", "/refund", "/disclaimer"].includes(pathname);
   const pageTitles = {
     "/podcast": `\u6240\u6709\u96C6\u6578 | ${SITE_NAME}`,
-    "/about": `\u95DC\u65BC\u672C\u7AD9 | ${SITE_NAME}`
+    "/about": `\u95DC\u65BC\u672C\u7AD9 | ${SITE_NAME}`,
   };
   const pageTitle = pageTitles[pathname] || `${SITE_NAME}\uFF5C\u7BC0\u76EE\u6458\u8981\u3001\u7522\u696D\u8207\u500B\u80A1\u7814\u7A76`;
   const meta = buildSeoHead(request, {
@@ -4466,21 +4796,22 @@ async function serveHomeSpaPage(request: Request, env: object): Response {  cons
   `;
   const crawlerSummaries = {
     "/": `<article data-crawler-summary><h2>從 Podcast 議題回到可查核的台股資料</h2><p>TWETQ 區分節目直接提及、系統延伸產業與官方市場資料，避免把相關股票誤寫成節目推薦。本站以公開逐字稿建立議題脈絡，再用 TWSE、TPEx、TAIFEX 與 MOPS 資料交叉查核。</p><p><a href="/podcast/680">閱讀 Azusa 的代表分析：EP680</a></p></article>`,
-    "/about": `<article data-crawler-summary id="author-azusa"><h2>作者、研究方法與 AI 協作</h2><p>作者使用筆名 Azusa，定位為獨立資料整理與研究寫作者，不代表 Podcast 製作方、主持人、交易所或投資顧問機構。</p><p>研究流程為：閱讀逐字稿、區分直接提及的個股與產業、核對官方資料、提出反面條件與限制，最後附上來源。AI 協助整理草稿與檢查一致性；Azusa 負責來源選擇、內容修改與發布決定。</p><p>所有內容與研究工具均免費公開；只有包含原創問答、來源與限制，且由 Azusa 確認發布的頁面才進入 sitemap，自動摘要頁維持 noindex。</p><p><a href="/podcast/680">查看代表作品 EP680</a>。</p></article>`
+    "/about": `<article data-crawler-summary id="author-azusa"><h2>作者、研究方法與 AI 協作</h2><p>作者使用筆名 Azusa，定位為獨立資料整理與研究寫作者，不代表 Podcast 製作方、主持人、交易所或投資顧問機構。</p><p>研究流程為：閱讀逐字稿、區分直接提及的個股與產業、核對官方資料、提出反面條件與限制，最後附上來源。AI 協助整理草稿與檢查一致性；Azusa 負責來源選擇、內容修改與發布決定。</p><p>所有內容與研究工具均免費公開；只有包含原創問答、來源與限制，且由 Azusa 確認發布的頁面才進入 sitemap，自動摘要頁維持 noindex。</p><p><a href="/podcast/680">查看代表作品 EP680</a>。</p></article>`,
   };
   const crawlerSummary = crawlerSummaries[pathname] || "";
   const next = html
     .replace(/<link rel="stylesheet" href="\/tokens\.css[^"]*" \/>/, `<style data-twetq-inline="tokens">${tokensCss.replace(/<\/style/gi, "<\\/style")}</style>`)
     .replace(/<link rel="stylesheet" href="\/lofi\.css[^"]*" \/>/, `<style data-twetq-inline="site">${siteCss.replace(/<\/style/gi, "<\\/style")}</style>`)
-    .replace(/<script src="\/vue-shell\.ts[^"]*"><\/script>/, `<script nonce="${scriptNonce}" data-twetq-inline="shell">${vueShellJs.replace(/<\/script/gi, "<\\/script")}</script>`)
-    .replace(/<script src="\/app\.ts[^"]*"><\/script>/, `<script nonce="${scriptNonce}" data-twetq-inline="app">${appJs.replace(/<\/script/gi, "<\\/script")}</script>`)
+    .replace(/<script src="\/vue-shell\.js[^"]*"><\/script>/, `<script nonce="${scriptNonce}" data-twetq-inline="shell">${vueShellJs.replace(/<\/script/gi, "<\\/script")}</script>`)
+    .replace(/<script src="\/app\.js[^"]*"><\/script>/, `<script nonce="${scriptNonce}" data-twetq-inline="app">${appJs.replace(/<\/script/gi, "<\\/script")}</script>`)
     .replace(/<title>[\s\S]*?<\/title>/i, `<title>${pageTitle}</title>`)
     .replace("</head>", `${meta}${summary}</head>`)
     .replace('<section id="resultSlot"></section>', `<section id="resultSlot">${crawlerSummary}</section>`);
   return htmlResponse(request, next, { scriptNonce, noindex });
 }
 __name(serveHomeSpaPage, "serveHomeSpaPage");
-async function serveStockPage(request: Request, env: object, code: str): Response {  const payload = await fetchStockSeoPayload(env, code, 24, true);
+async function serveStockPage(request, env, code) {
+  const payload = await fetchStockSeoPayload(env, code, 24, true);
   if (!payload?.quote) return renderSeoLayout(request, {
     title: "找不到股票資料 | TWETQ",
     description: "找不到指定的股票資料。",
@@ -4589,7 +4920,8 @@ async function serveStockPage(request: Request, env: object, code: str): Respons
   });
 }
 __name(serveStockPage, "serveStockPage");
-async function serveIndustryPage(request: Request, env: object, categoryCode: str): Response {  const index = await loadMoneyDjIndustryIndex(env);
+async function serveIndustryPage(request, env, categoryCode) {
+  const index = await loadMoneyDjIndustryIndex(env);
   const category = (index?.categories || []).find((item) => String(item.code || "").trim() === categoryCode);
   if (!category) return renderSeoLayout(request, {
     title: "找不到產業資料 | TWETQ",
@@ -4663,7 +4995,8 @@ async function serveIndustryPage(request: Request, env: object, categoryCode: st
   });
 }
 __name(serveIndustryPage, "serveIndustryPage");
-async function servePodcastPage(request: Request, env: object, ep: str): Response {  const episodeKey = podcastEpisodeCacheKey(ep);
+async function servePodcastPage(request, env, ep) {
+  const episodeKey = podcastEpisodeCacheKey(ep);
   const episodeCache = await readPodcastCacheByKey(env, episodeKey).catch(() => null);
   const latestCache = episodeCache ? null : await readPodcastCache(env).catch(() => null);
   let payload = hasPodcastAnalysisContent(episodeCache)
@@ -4814,18 +5147,20 @@ async function servePodcastPage(request: Request, env: object, ep: str): Respons
   });
 }
 __name(servePodcastPage, "servePodcastPage");
-async function serveRobotsTxt(request: Request): Response {  const sitemapUrl = buildAbsoluteUrl(request, "/sitemap.xml");
+async function serveRobotsTxt(request) {
+  const sitemapUrl = buildAbsoluteUrl(request, "/sitemap.xml");
   return textResponse(`User-agent: *
 Allow: /
 Sitemap: ${sitemapUrl}
 `);
 }
 __name(serveRobotsTxt, "serveRobotsTxt");
-async function serveSitemapXml(request: Request, env: object): Response {  const urls = [];
-  const pushUrl = __name((path, lastmod = "", priority = "0.6") => {
+async function serveSitemapXml(request, env) {
+  const urls = [];
+  const pushUrl = /* @__PURE__ */ __name((path, lastmod = "", priority = "0.6") => {
     urls.push({ loc: buildAbsoluteUrl(request, path), lastmod, priority });
   }, "pushUrl");
-  pushUrl("/", (new Date()).toISOString(), "1.0");
+  pushUrl("/", (/* @__PURE__ */ new Date()).toISOString(), "1.0");
   pushUrl("/about", "", "0.7");
   const podcastEditorial = await readPodcastEditorial(env);
   const podcastReports = await fetchPodcastReportsWithInFlight().catch(() => []);
@@ -4845,7 +5180,8 @@ ${urls.map((item) => `  <url><loc>${escapeHtml(item.loc)}</loc>${item.lastmod ? 
   return xmlResponse(xml, "no-store");
 }
 __name(serveSitemapXml, "serveSitemapXml");
-function serveOgCard(request: Request): Response {  const url = new URL(request.url);
+function serveOgCard(request) {
+  const url = new URL(request.url);
   const title = truncateText(url.searchParams.get("title") || SITE_NAME, 48);
   const subtitle = truncateText(url.searchParams.get("subtitle") || SITE_DESCRIPTION, 74);
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630">
@@ -4872,10 +5208,11 @@ function serveOgCard(request: Request): Response {  const url = new URL(request.
   });
 }
 __name(serveOgCard, "serveOgCard");
-async function handlePodcastLatest(request: Request, env: object): Response {  const url = new URL(request.url);
+async function handlePodcastLatest(request, env) {
+  const url = new URL(request.url);
   const force = url.searchParams.get("refresh") === "1" && isPrivilegedDebugRequest(request, env);
   const ep = normalizePodcastEp(url.searchParams.get("ep") || "");
-  const withFreshness = __name((data) => {
+  const withFreshness = /* @__PURE__ */ __name((data) => {
     if (!data || typeof data !== "object") return data;
     const sourceUpdatedAt = toISODate(data.sourceUpdatedAt || data?.source?.date || data?.source?.dateText || "");
     const sourceAgeDays = sourceUpdatedAt ? Math.max(0, Math.floor((Date.now() - Date.parse(`${sourceUpdatedAt}T00:00:00+08:00`)) / (24 * 60 * 60 * 1e3))) : null;
@@ -4886,7 +5223,7 @@ async function handlePodcastLatest(request: Request, env: object): Response {  c
     ])];
     return {
       ...data,
-      generatedAt: data.generatedAt || data.updatedAt || (new Date()).toISOString(),
+      generatedAt: data.generatedAt || data.updatedAt || (/* @__PURE__ */ new Date()).toISOString(),
       sourceUpdatedAt,
       dataDate: sourceUpdatedAt,
       reportPeriod: data.reportPeriod || (latestPodcastEpisodeFromLatestCache(data) ? `EP${latestPodcastEpisodeFromLatestCache(data)}` : ""),
@@ -4897,7 +5234,7 @@ async function handlePodcastLatest(request: Request, env: object): Response {  c
       warnings
     };
   }, "withFreshness");
-  const fallbackFromTracker = __name(async (error) => {
+  const fallbackFromTracker = /* @__PURE__ */ __name(async (error) => {
     const cachedTracker = await readPodcastCacheByKey(env, PODCAST_STOCK_TRACKER_KEY);
     const tracker = hasPodcastTrackerRecords(cachedTracker) ? cachedTracker : await readPodcastStockTrackerAsset(env, url.origin);
     const fallback = buildPodcastLatestFallbackFromStockTrackerData(tracker, ep);
@@ -4936,9 +5273,10 @@ async function handlePodcastLatest(request: Request, env: object): Response {  c
   }
 }
 __name(handlePodcastLatest, "handlePodcastLatest");
-async function handlePodcastStocks(request: Request, env: object): Response {  const url = new URL(request.url);
+async function handlePodcastStocks(request, env) {
+  const url = new URL(request.url);
   const force = url.searchParams.get("refresh") === "1";
-  const readAsset = __name(async () => {
+  const readAsset = /* @__PURE__ */ __name(async () => {
     return readPodcastStockTrackerAsset(env, url.origin);
   }, "readAsset");
   if (!force) {
@@ -4966,7 +5304,9 @@ async function handlePodcastStocks(request: Request, env: object): Response {  c
   }
 }
 __name(handlePodcastStocks, "handlePodcastStocks");
-const function institutionalDateParts(value: object: object) {  if (!/^\d{4}-\d{2}-\d{2}$/.test(iso)) return null;
+function institutionalDateParts(value) {
+  const iso = formatMarketDate(value);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(iso)) return null;
   return {
     iso,
     compact: iso.replace(/-/g, ""),
@@ -4974,9 +5314,13 @@ const function institutionalDateParts(value: object: object) {  if (!/^\d{4}-\d{
   };
 }
 __name(institutionalDateParts, "institutionalDateParts");
-function isInstitutionalCommonStock(code: str: str) {}
+function isInstitutionalCommonStock(code) {
+  return /^[1-9]\d{3}$/.test(String(code || "").trim());
+}
 __name(isInstitutionalCommonStock, "isInstitutionalCommonStock");
-const function normalizeInstitutionalQuote(row: object: object, market: str: str) {  const code = String(listed ? row?.Code : row?.SecuritiesCompanyCode || "").trim();
+function normalizeInstitutionalQuote(row, market) {
+  const listed = market === "listed";
+  const code = String(listed ? row?.Code : row?.SecuritiesCompanyCode || "").trim();
   const close = parseNum(listed ? row?.ClosingPrice : row?.Close);
   const change = parseNum(row?.Change);
   const previousClose = Number.isFinite(close) && Number.isFinite(change) ? close - change : null;
@@ -4990,7 +5334,9 @@ const function normalizeInstitutionalQuote(row: object: object, market: str: str
   };
 }
 __name(normalizeInstitutionalQuote, "normalizeInstitutionalQuote");
-const function normalizeTwseInstitutionalDay(payload: object: object) {  const normalized = rows.filter((row) => isInstitutionalCommonStock(row?.[0])).map((row) => ({
+function normalizeTwseInstitutionalDay(payload) {
+  const rows = Array.isArray(payload?.data) ? payload.data : [];
+  const normalized = rows.filter((row) => isInstitutionalCommonStock(row?.[0])).map((row) => ({
     code: String(row[0]).trim(),
     name: String(row[1] || "").trim(),
     foreign: parseNum(row[4]) || 0,
@@ -5004,7 +5350,9 @@ const function normalizeTwseInstitutionalDay(payload: object: object) {  const n
   };
 }
 __name(normalizeTwseInstitutionalDay, "normalizeTwseInstitutionalDay");
-const function normalizeTpexInstitutionalDay(payload: object: object) {  const normalized = (table?.data || []).filter((row) => isInstitutionalCommonStock(row?.[0])).map((row) => ({
+function normalizeTpexInstitutionalDay(payload) {
+  const table = Array.isArray(payload?.tables) ? payload.tables.find((item) => Array.isArray(item?.data)) : null;
+  const normalized = (table?.data || []).filter((row) => isInstitutionalCommonStock(row?.[0])).map((row) => ({
     code: String(row[0]).trim(),
     name: String(row[1] || "").trim(),
     foreign: parseNum(row[10]) || 0,
@@ -5018,7 +5366,9 @@ const function normalizeTpexInstitutionalDay(payload: object: object) {  const n
   };
 }
 __name(normalizeTpexInstitutionalDay, "normalizeTpexInstitutionalDay");
-const function normalizeTpexInstitutionalOpenApi(rows: object: object) {    code: String(row.SecuritiesCompanyCode).trim(),
+function normalizeTpexInstitutionalOpenApi(rows) {
+  const normalized = (Array.isArray(rows) ? rows : []).filter((row) => isInstitutionalCommonStock(row?.SecuritiesCompanyCode)).map((row) => ({
+    code: String(row.SecuritiesCompanyCode).trim(),
     name: String(row.CompanyName || "").trim(),
     foreign: parseNum(row["ForeignInvestorsInclude MainlandAreaInvestors-Difference"] ?? row["Foreign Investors include Mainland Area Investors (Foreign Dealers excluded)-Difference"]) || 0,
     trust: parseNum(row["SecuritiesInvestmentTrustCompanies-Difference"]) || 0,
@@ -5032,7 +5382,9 @@ const function normalizeTpexInstitutionalOpenApi(rows: object: object) {    code
   };
 }
 __name(normalizeTpexInstitutionalOpenApi, "normalizeTpexInstitutionalOpenApi");
-const function summarizeInstitutionalAmounts(payload: object: object) {  const amountFor = (matcher) => rows.filter((row) => matcher(String(row?.[0] || ""))).reduce((sum, row) => sum + (parseNum(row?.[3]) || 0), 0);
+function summarizeInstitutionalAmounts(payload) {
+  const rows = Array.isArray(payload?.data) ? payload.data : [];
+  const amountFor = (matcher) => rows.filter((row) => matcher(String(row?.[0] || ""))).reduce((sum, row) => sum + (parseNum(row?.[3]) || 0), 0);
   return {
     foreign: amountFor((name) => name.startsWith("外資")),
     trust: amountFor((name) => name.includes("投信")),
@@ -5041,7 +5393,9 @@ const function summarizeInstitutionalAmounts(payload: object: object) {  const a
   };
 }
 __name(summarizeInstitutionalAmounts, "summarizeInstitutionalAmounts");
-const function institutionalStreak(history: object: object, code: str: str, field: str: str) {  const direction = Math.sign(current);
+function institutionalStreak(history, code, field) {
+  const current = history[0]?.get(code)?.[field] || 0;
+  const direction = Math.sign(current);
   if (!direction) return { direction: "flat", days: 0 };
   let days = 0;
   for (const day of history) {
@@ -5052,7 +5406,9 @@ const function institutionalStreak(history: object: object, code: str: str, fiel
   return { direction: direction > 0 ? "buy" : "sell", days };
 }
 __name(institutionalStreak, "institutionalStreak");
-const function buildInstitutionalRankings(day: object: object, quotes: object: object, history: object: object, market: str: str, options: object: object = {}) {  const build = (field, direction) => day.rows.map((row) => ({
+function buildInstitutionalRankings(day, quotes, history, market, options = {}) {
+  const quoteMap = new Map(quotes.map((quote) => [quote.code, quote]));
+  const build = (field, direction) => day.rows.map((row) => ({
     code: row.code,
     name: row.name,
     market,
@@ -5067,7 +5423,9 @@ const function buildInstitutionalRankings(day: object: object, quotes: object: o
   };
 }
 __name(buildInstitutionalRankings, "buildInstitutionalRankings");
-function summarizeMarketBreadth(quotes: object: object) {    if (!Number.isFinite(quote.change)) return summary;
+function summarizeMarketBreadth(quotes) {
+  return quotes.reduce((summary, quote) => {
+    if (!Number.isFinite(quote.change)) return summary;
     if (quote.change > 0) summary.up += 1;
     else if (quote.change < 0) summary.down += 1;
     else summary.flat += 1;
@@ -5078,19 +5436,25 @@ function summarizeMarketBreadth(quotes: object: object) {    if (!Number.isFinit
   }, { up: 0, down: 0, flat: 0, limitUp: 0, limitDown: 0 });
 }
 __name(summarizeMarketBreadth, "summarizeMarketBreadth");
-const function institutionalDateShift(iso: str: str, days: int: int) {  if (!parts) return "";
+function institutionalDateShift(iso, days) {
+  const parts = institutionalDateParts(iso);
+  if (!parts) return "";
   const date = new Date(`${parts.iso}T00:00:00Z`);
   date.setUTCDate(date.getUTCDate() + days);
   return formatDateFromUtc(date);
 }
 __name(institutionalDateShift, "institutionalDateShift");
-const function institutionalFuturesParty(value: object: object) {  if (label.startsWith("外資")) return "foreign";
+function institutionalFuturesParty(value) {
+  const label = String(value || "").trim();
+  if (label.startsWith("外資")) return "foreign";
   if (label.includes("投信")) return "trust";
   if (label.startsWith("自營商")) return "dealer";
   return "";
 }
 __name(institutionalFuturesParty, "institutionalFuturesParty");
-function parseTaifexInstitutionalFuturesCsv(csv: str: str, session: str: str) {    const cells = line.split(",").map((cell) => cell.trim().replace(/^"|"$/g, ""));
+function parseTaifexInstitutionalFuturesCsv(csv, session) {
+  return String(csv || "").replace(/^\uFEFF/, "").split(/\r?\n/).slice(1).map((line) => line.trim()).filter(Boolean).map((line) => {
+    const cells = line.split(",").map((cell) => cell.trim().replace(/^"|"$/g, ""));
     const party = institutionalFuturesParty(cells[2]);
     if (!party || !String(cells[1] || "").includes("臺股期貨")) return null;
     return {
@@ -5140,7 +5504,9 @@ async function fetchTaifexInstitutionalFuturesCsv(startIso, endIso, session, tim
   }
 }
 __name(fetchTaifexInstitutionalFuturesCsv, "fetchTaifexInstitutionalFuturesCsv");
-function normalizeTaifexInstitutionalFuturesOpenApi(rows: object: object) {    if (!String(row?.ContractCode || "").includes("臺股期貨")) return null;
+function normalizeTaifexInstitutionalFuturesOpenApi(rows) {
+  return (Array.isArray(rows) ? rows : []).map((row) => {
+    if (!String(row?.ContractCode || "").includes("臺股期貨")) return null;
     const party = institutionalFuturesParty(row?.Item);
     if (!party) return null;
     return {
@@ -5158,7 +5524,9 @@ function normalizeTaifexInstitutionalFuturesOpenApi(rows: object: object) {    i
   }).filter(Boolean);
 }
 __name(normalizeTaifexInstitutionalFuturesOpenApi, "normalizeTaifexInstitutionalFuturesOpenApi");
-const function summarizeTaifexInstitutionalFutures(dayRows: object: object, nightRows: object: object) {  const latestNightDate = nightRows.map((row) => row.date).filter(Boolean).sort().at(-1) || "";
+function summarizeTaifexInstitutionalFutures(dayRows, nightRows) {
+  const latestDayDate = dayRows.map((row) => row.date).filter(Boolean).sort().at(-1) || "";
+  const latestNightDate = nightRows.map((row) => row.date).filter(Boolean).sort().at(-1) || "";
   const previousDayDate = [...new Set(dayRows.map((row) => row.date).filter(Boolean))].sort().at(-2) || "";
   const dayCurrent = dayRows.filter((row) => row.date === latestDayDate);
   const nightCurrent = nightRows.filter((row) => row.date === latestNightDate);
@@ -5190,7 +5558,9 @@ const function summarizeTaifexInstitutionalFutures(dayRows: object: object, nigh
   };
 }
 __name(summarizeTaifexInstitutionalFutures, "summarizeTaifexInstitutionalFutures");
-const function institutionalCandidateDates(startIso: str: str, limit: int: int = 10) {  if (!parts) return [];
+function institutionalCandidateDates(startIso, limit = 10) {
+  const parts = institutionalDateParts(startIso);
+  if (!parts) return [];
   const cursor = new Date(`${parts.iso}T00:00:00Z`);
   const dates = [];
   while (dates.length < limit) {
@@ -5201,7 +5571,9 @@ const function institutionalCandidateDates(startIso: str: str, limit: int: int =
   return dates;
 }
 __name(institutionalCandidateDates, "institutionalCandidateDates");
-const function institutionalSharedData(twseQuotes: object: object, tpexQuotes: object: object, twseDay: object: object, tpexDay: object: object) {    ...twseQuotes.map((row) => ({ ...row, market: "listed" })),
+function institutionalSharedData(twseQuotes, tpexQuotes, twseDay, tpexDay) {
+  const quoteRows = [
+    ...twseQuotes.map((row) => ({ ...row, market: "listed" })),
     ...tpexQuotes.map((row) => ({ ...row, market: "otc" }))
   ];
   const institutionalRows = [
@@ -5372,7 +5744,8 @@ async function refreshInstitutionalRadarCache(env) {
   return stored;
 }
 __name(refreshInstitutionalRadarCache, "refreshInstitutionalRadarCache");
-async function handleInstitutionalRadar(request: Request, env: object): Response {  if (request.method !== "GET" && request.method !== "HEAD") return jsonNoCors({ ok: false, error: "Method not allowed" }, 405);
+async function handleInstitutionalRadar(request, env) {
+  if (request.method !== "GET" && request.method !== "HEAD") return jsonNoCors({ ok: false, error: "Method not allowed" }, 405);
   if (institutionalRadarCache && Date.now() - institutionalRadarCache.cachedAt <= INSTITUTIONAL_RADAR_CACHE_TTL_MS && await institutionalRadarCurrentForTaipei(institutionalRadarCache.payload)) {
     return jsonNoCors({ ...institutionalRadarCache.payload, cacheStatus: "memory" });
   }

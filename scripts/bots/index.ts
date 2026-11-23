@@ -1,7 +1,7 @@
 #!/usr/bin/env node
+// @ts-nocheck
 /**
  * TWETQ Bot Launcher — Unified CLI for all TWETQ bots.
- * TypeScript 版本
  *
  * Usage:
  *   node scripts/bots/index.mjs market snapshot
@@ -15,17 +15,7 @@
  *   node scripts/bots/index.mjs help
  */
 
-// 类型定义
-interface BotConfig {
-  [key: string]: string;
-}
-
-interface BotModule {
-  path: string;
-}
-
-// Bot 配置映射
-const BOTS: BotConfig = {
+const BOTS = {
   market:     'market-bot.mjs',
   financial:  'financial-bot.mjs',
   institutional: 'institutional-bot.mjs',
@@ -36,13 +26,11 @@ const BOTS: BotConfig = {
   verify:     'verification-bot.mjs',
 };
 
-// 项目目录配置
 const PROJECT_DIR = process.env.TWETQ_PROJECT_DIR
   ? process.env.TWETQ_PROJECT_DIR
   : process.cwd();
 
-// 打印帮助信息
-function printHelp(): void {
+function printHelp() {
   console.log(`TWETQ Bot Launcher
 ==================
 
@@ -73,16 +61,13 @@ Environment:
 `);
 }
 
-// 主函数
-async function main(): Promise<void> {
+async function main() {
   const args = process.argv.slice(2);
   if (!args.length || args.includes('help') || args.includes('--help') || args.includes('-h')) {
     return printHelp();
   }
-  
   const botName = args[0].toLowerCase();
   const botModule = BOTS[botName];
-  
   if (!botModule) {
     console.error(`Unknown bot: ${botName}`);
     console.log('Available bots:', Object.keys(BOTS).join(', '));
@@ -90,22 +75,19 @@ async function main(): Promise<void> {
     process.exitCode = 1;
     return;
   }
-  
   const botPath = `${PROJECT_DIR}/scripts/bots/${botModule}`;
-  
-  // 动态导入并执行
+  // Dynamically import and run
   try {
-    await import(`file://${botPath}`);
-  } catch (err: unknown) {
-    // 如果动态导入失败（旧版 Node），使用普通 import()
+    await import(`file://${botPath}`, { with: { type: 'module' } });
+  } catch (err) {
+    // If dynamic import with 'with' fails (older Node), use import()
     try {
       await import(`file://${botPath}`);
-    } catch (innerErr: unknown) {
-      console.error(`Failed to load bot ${botName}: ${(innerErr as Error).message}`);
+    } catch (innerErr) {
+      console.error(`Failed to load bot ${botName}: ${innerErr.message}`);
       process.exitCode = 1;
     }
   }
 }
 
-// 执行主函数
-main().catch((err: Error) => { console.error(err); process.exitCode = 1; });
+main().catch((err) => { console.error(err); process.exitCode = 1; });

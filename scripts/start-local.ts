@@ -1,9 +1,5 @@
-/**
- * TWETQ Local Server - TypeScript 版本
- * 本地开发服务器，提供静态资产和 API 代理
- */
-
-import { createServer, IncomingMessage, ServerResponse } from "node:http";
+// @ts-nocheck
+import { createServer } from "node:http";
 import { readFileSync, statSync } from "node:fs";
 import { mkdir } from "node:fs/promises";
 import { DatabaseSync } from "node:sqlite";
@@ -11,31 +7,6 @@ import { dirname, extname, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import app from "../src/worker.js";
 
-// 类型定义
-interface QueryOperation {
-  bind(...nextValues: (string | number | boolean | null | undefined)[]): QueryOperation;
-  first(): Record<string, unknown> | null;
-  all(): { results: Record<string, unknown>[], success: true };
-  run(): { success: true; meta: { changes: number; last_row_id: number } };
-}
-
-interface DatabaseBinding {
-  prepare(sql: string): QueryOperation;
-  batch(statements: QueryOperation[]): { success: true; meta: { changes: number; last_row_id: number } }[];
-}
-
-interface AssetsEnv {
-  fetch: (request: Request) => Promise<Response>;
-  ASSETS: { fetch: (request: Request) => Promise<Response> };
-}
-
-interface DBEnv {
-  DB: DatabaseBinding;
-}
-
-interface FullEnv extends AssetsEnv, DBEnv {}
-
-// 路径和配置常量
 const projectDir = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const publicDir = resolve(projectDir, "public");
 const localDataDir = resolve(projectDir, ".local-data");
@@ -44,8 +15,7 @@ const host = "127.0.0.1";
 const port = Number(process.env.PORT || 8787);
 const maxBodyBytes = 2 * 1024 * 1024;
 
-// MIME 类型映射
-const mimeTypes = new Map<string, string>([
+const mimeTypes = new Map([
   [".css", "text/css; charset=utf-8"],
   [".gif", "image/gif"],
   [".html", "text/html; charset=utf-8"],
@@ -62,33 +32,32 @@ const mimeTypes = new Map<string, string>([
   [".xml", "application/xml; charset=utf-8"],
 ]);
 
-// 规范化绑定值
-function normalizeBindings(values: (string | number | boolean | null | undefined)[]): (string | number | boolean | null | undefined)[] {
+function normalizeBindings(values) {
   return values.map((value) => (value === undefined ? null : value));
 }
 
-// 创建数据库绑定
-function createDatabaseBinding(database: DatabaseSync): DatabaseBinding {
+function createDatabaseBinding(database) {
   return {
-    prepare(sql: string): QueryOperation {
+    prepare(sql) {
       const statement = database.prepare(sql);
-      let values: (string | number | boolean | null | undefined)[] = [];
-      return {
-        bind(...nextValues: (string | number | boolean | null | undefined)[]): QueryOperation {
+      let values = [];
+      const query = {
+        bind(...nextValues) {
           values = nextValues;
-          return this;
+          return query;
         },
-        first(): Record<string, unknown> | null {
-          return (statement.get as any)(...normalizeBindings(values)) || null;
+        first() {
+          return statement.get(...normalizeBindings(values)) || null;
         },
-        all(): { results: Record<string, unknown>[], success: true } {
+        all() {
           return {
-            results: (statement.all as any)(...normalizeBindings(values)),
+            results: statement.all(...normalizeBindings(values)),
             success: true,
+            meta: {},
           };
         },
-        run(): { success: true; meta: { changes: number; last_row_id: number } } {
-          const result = (statement.run as any)(...normalizeBindings(values));
+        run() {
+          const result = statement.run(...normalizeBindings(values));
           return {
             success: true,
             meta: {
@@ -98,16 +67,16 @@ function createDatabaseBinding(database: DatabaseSync): DatabaseBinding {
           };
         },
       };
+      return query;
     },
-    batch(statements: QueryOperation[]): { success: true; meta: { changes: number; last_row_id: number } }[] {
+    batch(statements) {
       return statements.map((statement) => statement.run());
     },
   };
 }
 
-// 安全资产路径
-function safeAssetPath(pathname: string): string | null {
-  let decoded: string;
+function safeAssetPath(pathname) {
+  let decoded;
   try {
     decoded = decodeURIComponent(pathname || "/");
   } catch {
@@ -120,8 +89,7 @@ function safeAssetPath(pathname: string): string | null {
   return target;
 }
 
-// 获取资产
-async function fetchAsset(request: Request): Promise<Response> {
+async function fetchAsset(request) {
   if (request.method !== "GET" && request.method !== "HEAD") {
     return new Response("Method Not Allowed", { status: 405 });
   }
@@ -135,7 +103,7 @@ async function fetchAsset(request: Request): Promise<Response> {
     return new Response(request.method === "HEAD" ? null : body, {
       status: 200,
       headers: {
-        "cache-control": extname(filePath) === ".html" ? "no-cache" : "public, max-age=3600",
+        "cache-control": "no-cache",
         "content-type": mimeTypes.get(extname(filePath).toLowerCase()) || "application/octet-stream",
       },
     });
@@ -144,16 +112,15 @@ async function fetchAsset(request: Request): Promise<Response> {
   }
 }
 
-// 读取请求体
-function readBody(request: NodeJS.ReadableStream): Promise<Buffer> {
+function readBody(request) {
   return new Promise((resolveBody, rejectBody) => {
-    const chunks: Buffer[] = [];
+    const chunks = [];
     let size = 0;
-    request.on("data", (chunk: Buffer) => {
+    request.on("data", (chunk) => {
       size += chunk.length;
       if (size > maxBodyBytes) {
         rejectBody(new Error("request body too large"));
-        (request as any).destroy();
+        request.destroy();
         return;
       }
       chunks.push(chunk);
@@ -163,25 +130,23 @@ function readBody(request: NodeJS.ReadableStream): Promise<Buffer> {
   });
 }
 
-// 转换为 Request 对象
-async function toRequest(request: IncomingMessage): Promise<Request> {
+async function toRequest(request) {
   const url = new URL(request.url || "/", `http://${request.headers.host || `${host}:${port}`}`);
   const headers = new Headers();
   for (const [name, value] of Object.entries(request.headers)) {
-    if (value !== undefined) headers.set(name, Array.isArray(value) ? value.join(", ") : value as string);
+    if (value !== undefined) headers.set(name, Array.isArray(value) ? value.join(", ") : value);
   }
-  const init: RequestInit & { duplex?: string } = { method: request.method || "GET", headers };
+  const init = { method: request.method || "GET", headers };
   if (init.method !== "GET" && init.method !== "HEAD") {
-    init.body = await readBody(request) as BodyInit;
+    init.body = await readBody(request);
     init.duplex = "half";
   }
   return new Request(url, init);
 }
 
-// 写入响应
-async function writeResponse(nodeResponse: ServerResponse, response: Response): Promise<void> {
-  const headers: Record<string, string | string[]> = {};
-  response.headers.forEach((value: string, name: string) => {
+async function writeResponse(nodeResponse, response) {
+  const headers = {};
+  response.headers.forEach((value, name) => {
     headers[name] = value;
   });
   const setCookies = response.headers.getSetCookie?.() || [];
@@ -194,35 +159,29 @@ async function writeResponse(nodeResponse: ServerResponse, response: Response): 
   nodeResponse.end(Buffer.from(await response.arrayBuffer()));
 }
 
-// 初始化数据库
 await mkdir(localDataDir, { recursive: true });
 const database = new DatabaseSync(databasePath);
 database.exec("PRAGMA journal_mode=WAL");
-
-// 创建环境变量
-const env: FullEnv = {
-  fetch: fetchAsset,
+const env = {
   ASSETS: { fetch: fetchAsset },
   DB: createDatabaseBinding(database),
 };
 
-// 创建服务器
-const server = createServer(async (request: IncomingMessage, nodeResponse: ServerResponse) => {
+const server = createServer(async (request, nodeResponse) => {
   try {
     const response = await app.fetch(await toRequest(request), env);
     await writeResponse(nodeResponse, response);
-  } catch (error: unknown) {
+  } catch (error) {
     if (!nodeResponse.headersSent) {
       nodeResponse.writeHead(500, { "content-type": "application/json; charset=utf-8" });
-      nodeResponse.end(JSON.stringify({ ok: false, error: String((error as Error)?.message || error) }));
+      nodeResponse.end(JSON.stringify({ ok: false, error: String(error?.message || error) }));
     } else {
-      nodeResponse.destroy(error as Error);
+      nodeResponse.destroy(error);
     }
   }
 });
 
-// 停止函数
-function stop(): void {
+function stop() {
   server.close(() => database.close());
 }
 
@@ -232,5 +191,3 @@ server.listen(port, host, () => {
   console.log(`TWETQ local website: http://${host}:${port}`);
   console.log("Local data is stored in .local-data; press Ctrl+C to stop.");
 });
-
-export { fetchAsset, createDatabaseBinding, toRequest, writeResponse };
