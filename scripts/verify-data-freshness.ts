@@ -164,15 +164,15 @@ check(
 );
 
 const podcastPage = functionBody(files.app, "renderPodcastPage");
-const podcastTrackerPage = functionBody(files.app, "renderPodcastTrackerPage");
-const podcastUi = `${podcastPage}\n${podcastTrackerPage}`;
+const podcastEpisodesPage = functionBody(files.app, "renderPodcastEpisodesPage");
+const podcastUi = `${podcastPage}\n${podcastEpisodesPage}`;
 check(
   "Podcast UI exposes source update time and stale warning",
   /\b(sourceUpdatedAt|sourceLastUpdatedAt|lastSourceUpdatedAt)\b/.test(podcastUi)
     && /data\?\.stale|data\.stale/.test(podcastUi)
     && /(來源更新|來源最後更新)/.test(podcastUi)
     && /(過期|已逾期|舊資料)/.test(podcastUi),
-  "renderPodcastPage/renderPodcastTrackerPage must show a sourceUpdatedAt-style timestamp and a visible stale/expired-data hint when data.stale is true",
+  "renderPodcastPage/renderPodcastEpisodesPage must show a sourceUpdatedAt-style timestamp and a visible stale/expired-data hint when data.stale is true",
 );
 
 const podcastLatestHandler = functionBody(files.worker, "handlePodcastLatest");

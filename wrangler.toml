@@ -1,5 +1,5 @@
 name = "twetq"
-main = "src/worker-github.js"
+main = "src/worker.js"
 assets = { directory = "public", binding = "ASSETS" }
 
 compatibility_date = "2025-01-01"

@@ -13,7 +13,7 @@ const worker = readFileSync(new URL("../src/worker.js", import.meta.url), "utf8"
 const workerText = worker.replace(/\\u([0-9a-fA-F]{4})/g, (_, hex) => String.fromCharCode(parseInt(hex, 16)));
 const manifest = readFileSync(new URL("../public/site.webmanifest", import.meta.url), "utf8");
 const podcastEditorial = JSON.parse(readFileSync(new URL("../public/data/podcast-editorial.json", import.meta.url), "utf8"));
-const stockSummary = app.slice(app.indexOf("function renderStockTerminalSummary"), app.indexOf("function renderStockMetricMatrix"));
+const stockSummary = app.slice(app.indexOf("function renderStockTerminalSummary"), app.indexOf("function priceBandStatus"));
 const directStockPage = worker.slice(worker.indexOf("async function serveStockPage"), worker.indexOf("__name(serveStockPage"));
 const directPodcastPage = worker.slice(worker.indexOf("async function servePodcastPage"), worker.indexOf("__name(servePodcastPage"));
 const directIndustryPage = worker.slice(worker.indexOf("async function serveIndustryPage"), worker.indexOf("__name(serveIndustryPage"));
@@ -23,7 +23,7 @@ const directPodcastPageText = workerText.slice(workerText.indexOf("async functio
 const directIndustryPageText = workerText.slice(workerText.indexOf("async function serveIndustryPage"), workerText.indexOf("__name(serveIndustryPage"));
 const retryableError = app.slice(app.indexOf("function showRetryableLoadError"), app.indexOf("function renderPageLoading"));
 const setMode = app.slice(app.indexOf("function setMode"), app.indexOf("function bindModeLink"));
-const rankingPage = app.slice(app.indexOf("function renderInstitutionalMarketRankingSection"), app.indexOf("const SCREEN_SORT_COLUMNS"));
+const rankingPage = app.slice(app.indexOf("function renderInstitutionalRankingList"), app.indexOf("const SCREEN_SORT_COLUMNS"));
 const institutionalRankingLoader = app.slice(app.indexOf("async function loadInstitutionalRankingRows"), app.indexOf("async function fetchMarginBalance"));
 const openApiFinancialCalculator = app.slice(app.indexOf("function calcFinancialFromOpenApiRows"), app.indexOf("function calcFinancialFromMopsBatchItem"));
 const mopsFinancialCalculator = app.slice(app.indexOf("function calcFinancialFromMopsBatchItem"), app.indexOf("async function loadMopsBatchFinancialMap"));
@@ -65,7 +65,6 @@ const testBands = ["below", "head", "body", "tail", "bone", "crazy", "outlier"].
 const benchmarkBandInfoTest = Function("parseNum", "BENCHMARK_BANDS", `"use strict"; ${extractFunction(app, "benchmarkBandInfo")}; return benchmarkBandInfo;`)(testParseNum, testBands);
 const medianFiniteTest = Function(`"use strict"; ${extractFunction(app, "medianFinite")}; return medianFinite;`)();
 const calcBenchmarkBaseTest = Function(`"use strict"; ${extractFunction(app, "calcBenchmarkBase")}; return calcBenchmarkBase;`)();
-const calcMarketTurnoverTest = Function("parseNum", `"use strict"; ${extractFunction(app, "calcMarketTurnover")}; return calcMarketTurnover;`)(testParseNum);
 const benchmarkRangesTest = Function("parseNum", "BENCHMARK_BANDS", `"use strict"; ${extractFunction(app, "benchmarkRanges")}; return benchmarkRanges;`)(testParseNum, testBands);
 const screenRowMatchesConfigTest = Function(`"use strict"; ${extractFunction(app, "screenRowMatchesConfig")}; return screenRowMatchesConfig;`)();
 const buildScreenRowsTest = Function(
@@ -93,8 +92,6 @@ assert.equal(benchmarkBandInfoTest(100, null), null, "missing price cannot creat
 assert.equal(benchmarkBandInfoTest(100, 1000)?.key, "crazy", "exactly +900% remains inside the documented model boundary");
 assert.equal(benchmarkBandInfoTest(100, 1000.01)?.key, "outlier", "values above +900% must leave normal bands");
 assert.equal(medianFiniteTest([1, 3, 1000]), 3, "screen summaries must resist an extreme value");
-assert.equal(calcMarketTurnoverTest([], new Map()), null, "missing turnover rows cannot become a false zero");
-assert.equal(calcMarketTurnoverTest([{ market: "listed", code: "2330" }], new Map([["listed:2330", { value: 25 }]])), 25, "available turnover rows must still sum normally");
 const missingBenchmarkStock = [{ market: "listed", code: "2330", name: "台積電", industryName: "半導體" }];
 const missingBenchmarkQuotes = new Map([["listed:2330", { close: 100, change: 1, changePct: 1, date: "2026-07-20" }]]);
 assert.equal(buildScreenRowsTest(missingBenchmarkStock, missingBenchmarkQuotes, new Map(), { market: "all", industry: "", band: "all", keyword: "" }).length, 0, "default screening must exclude rows without a usable benchmark");
@@ -127,7 +124,7 @@ assert.match(app, /在 SoundOn 收聽[\s\S]{0,260}在外部音訊服務播放（
 assert.doesNotMatch(app, /data-export|exportCsv|createObjectURL|revokeObjectURL|\.download\s*=|new Blob\(/i, "the client must not retain first-party download or export mechanisms");
 assert.doesNotMatch(stagingReference, /data-export|exportButton/i, "the staging enhancement must not retain export controls");
 assert.doesNotMatch(stagingCss, /data-export|section-action-button/i, "the staging stylesheet must not retain export-control styling");
-assert.doesNotMatch(app.slice(app.indexOf("function renderPodcastPage"), app.indexOf("function renderPodcastTrackerPage")), /<h2>本集摘要<\/h2>/, "the episode page must not repeat its hero summary");
+assert.doesNotMatch(app.slice(app.indexOf("function renderPodcastEpisodesPage"), app.indexOf("const HELP_PAGE_SECTIONS")), /<h2>本集摘要<\/h2>/, "the episode page must not repeat its hero summary");
 assert.match(app, /const SCREEN_RESULT_LIMIT = 100/, "screening results need an initial display limit");
 assert.match(app, /const allRows = buildScreenRows[\s\S]{0,180}band: "all"/, "screening band counts must use the unfiltered result set");
 assert.match(app, /config\.band === "all"\s*\?\s*config\.keyword\s*\?\s*allRows\s*:\s*modelRows/, "an explicit stock search must reveal matching model outliers without adding them to default results");

@@ -2454,10 +2454,6 @@ async function loadStockDatabase() {
   return stockDbReady;
 }
 
-function getStockDbStatus() {
-  return stockDbSourceNote;
-}
-
 const STEP_LABELS = ["確認股票代號", "讀取交易所行情", "讀取最近交易日行情", "整理財務與市場資料"];
 const $ = (id) => document.getElementById(id);
 const input = $("stockInput");
@@ -2961,57 +2957,6 @@ async function loadMarketSubindustries() {
   return null;
 }
 
-function normalizeChartPoint(date, value, extra = {}) {
-  const n = parseNum(value);
-  if (!Number.isFinite(n)) return null;
-  return { date: formatTWSEDate(date), value: n, ...extra };
-}
-
-function normalizeMarketQuote(row, market) {
-  if (market === "otc") {
-    const code = String(row?.SecuritiesCompanyCode || "").trim().toUpperCase();
-    const close = parseNum(row?.Close);
-    const change = parseNum(row?.Change);
-    const prev = Number.isFinite(close) && Number.isFinite(change) ? close - change : null;
-    return {
-      code,
-      name: String(row?.CompanyName || "").trim(),
-      date: formatTWSEDate(row?.Date),
-      close,
-      change,
-      changePct: calcPercentChange(close, change),
-      open: parseNum(row?.Open),
-      high: parseNum(row?.High),
-      low: parseNum(row?.Low),
-      prevClose: prev,
-      volume: parseNum(row?.TradingShares),
-      value: parseNum(row?.TransactionAmount),
-      transactions: parseNum(row?.TransactionNumber),
-      source: "TPEx OpenAPI 上櫃收盤行情",
-    };
-  }
-  const code = String(row?.Code || "").trim().toUpperCase();
-  const close = parseNum(row?.ClosingPrice);
-  const change = parseNum(row?.Change);
-  const prev = Number.isFinite(close) && Number.isFinite(change) ? close - change : null;
-  return {
-    code,
-    name: String(row?.Name || "").trim(),
-    date: formatTWSEDate(row?.Date),
-    close,
-    change,
-    changePct: calcPercentChange(close, change),
-    open: parseNum(row?.OpeningPrice),
-    high: parseNum(row?.HighestPrice),
-    low: parseNum(row?.LowestPrice),
-    prevClose: prev,
-    volume: parseNum(row?.TradeVolume),
-    value: parseNum(row?.TradeValue),
-    transactions: parseNum(row?.Transaction),
-    source: "TWSE OpenAPI 上市日行情",
-  };
-}
-
 function normalizeMISMarketQuote(item, stock, fallback = null) {
   const last = parseNum(item?.z);
   const prevClose = parseNum(item?.y) ?? parseNum(fallback?.prevClose);
@@ -3101,21 +3046,6 @@ async function loadMarketSnapshotQuotes() {
   return mapMarketSnapshotQuotes(payload);
 }
 
-function mergeQuoteMaps(baseQuotes = new Map(), liveQuotes = new Map()) {
-  const merged = new Map(baseQuotes);
-  for (const [key, value] of liveQuotes || []) {
-    if (value && Number.isFinite(parseNum(value.close))) merged.set(key, value);
-  }
-  return merged;
-}
-
-async function loadMarketQuotesForItems(items = [], baseQuotes = null) {
-  const snapshotQuotes = baseQuotes || await loadMarketSnapshotQuotes();
-  if (!Array.isArray(items) || !items.length) return snapshotQuotes;
-  const liveQuotes = await fetchMarketMISQuotes(items).catch(() => new Map());
-  return mergeQuoteMaps(snapshotQuotes, liveQuotes);
-}
-
 async function loadMarketClosingQuotes() {
   if (marketClosingQuotesReady) return marketClosingQuotesReady;
   marketClosingQuotesReady = loadMarketSnapshotQuotes();
@@ -3126,116 +3056,6 @@ async function loadMarketQuotes() {
   if (marketQuotesReady) return marketQuotesReady;
   marketQuotesReady = loadMarketSnapshotQuotes();
   return marketQuotesReady;
-}
-
-function updateHistoryMetrics(map, key, patch) {
-  const current = map.get(key) || {};
-  map.set(key, { ...current, ...patch });
-}
-
-async function loadScreenHistory() {
-  if (screenHistoryReady) return screenHistoryReady;
-  screenHistoryReady = (async () => {
-    const map = new Map();
-    const [listedMonthlyResult, otcDailyResult] = await Promise.allSettled([
-      fetchJSON(SCREEN_HISTORY_ENDPOINTS.listedMonthly, "TWSE OpenAPI 上市月成交資訊"),
-      fetchJSON(SCREEN_HISTORY_ENDPOINTS.otcDaily, "TPEx OpenAPI 上櫃歷史日收盤行情"),
-    ]);
-
-    if (listedMonthlyResult.status === "fulfilled" && Array.isArray(listedMonthlyResult.value)) {
-      const grouped = new Map();
-      for (const row of listedMonthlyResult.value) {
-        const code = String(row?.Code || "").trim().toUpperCase();
-        const month = String(row?.Month || "").trim();
-        if (!code || !month) continue;
-        if (!grouped.has(code)) grouped.set(code, []);
-        grouped.get(code).push(row);
-      }
-      for (const [code, rows] of grouped) {
-        const latestRows = rows
-          .sort((a, b) => String(b?.Month || "").localeCompare(String(a?.Month || "")))
-          .slice(0, 2);
-        let recentHigh = null;
-        let supportLow = null;
-        let totalVolume = 0;
-        let totalValue = 0;
-        let volumeMonths = 0;
-        let valueMonths = 0;
-        for (const row of latestRows) {
-          const high = parseNum(row?.HighestPrice);
-          const low = parseNum(row?.LowestPrice);
-          const volume = parseNum(row?.TradeVolumeB);
-          const value = parseNum(row?.TradeValueA);
-          if (Number.isFinite(high)) recentHigh = Number.isFinite(recentHigh) ? Math.max(recentHigh, high) : high;
-          if (Number.isFinite(low)) supportLow = Number.isFinite(supportLow) ? Math.min(supportLow, low) : low;
-          if (Number.isFinite(volume)) {
-            totalVolume += volume;
-            volumeMonths += 1;
-          }
-          if (Number.isFinite(value)) {
-            totalValue += value;
-            valueMonths += 1;
-          }
-        }
-        updateHistoryMetrics(map, `listed:${code}`, {
-          recentHigh,
-          supportLow,
-          avgVolume: volumeMonths ? totalVolume / (volumeMonths * 20) : null,
-          avgValue: valueMonths ? totalValue / (valueMonths * 20) : null,
-          historySource: "TWSE FMSRFK_ALL 近2月月成交資訊",
-          historyWindow: latestRows.map((row) => String(row?.Month || "")).filter(Boolean).join(", "),
-        });
-      }
-    }
-
-    if (otcDailyResult.status === "fulfilled" && Array.isArray(otcDailyResult.value)) {
-      const grouped = new Map();
-      for (const row of otcDailyResult.value) {
-        const code = String(row?.SecuritiesCompanyCode || "").trim().toUpperCase();
-        if (!code) continue;
-        if (!grouped.has(code)) grouped.set(code, []);
-        grouped.get(code).push(row);
-      }
-      for (const [code, rows] of grouped) {
-        const latestRows = rows
-          .sort((a, b) => String(b?.Date || "").localeCompare(String(a?.Date || "")))
-          .slice(0, 40);
-        let recentHigh = null;
-        let supportLow = null;
-        let totalVolume = 0;
-        let totalValue = 0;
-        let volumeDays = 0;
-        let valueDays = 0;
-        for (const row of latestRows) {
-          const high = parseNum(row?.High);
-          const low = parseNum(row?.Low);
-          const volume = parseNum(row?.TradingShares);
-          const value = parseNum(row?.TransactionAmount);
-          if (Number.isFinite(high)) recentHigh = Number.isFinite(recentHigh) ? Math.max(recentHigh, high) : high;
-          if (Number.isFinite(low)) supportLow = Number.isFinite(supportLow) ? Math.min(supportLow, low) : low;
-          if (Number.isFinite(volume)) {
-            totalVolume += volume;
-            volumeDays += 1;
-          }
-          if (Number.isFinite(value)) {
-            totalValue += value;
-            valueDays += 1;
-          }
-        }
-        updateHistoryMetrics(map, `otc:${code}`, {
-          recentHigh,
-          supportLow,
-          avgVolume: volumeDays ? totalVolume / volumeDays : null,
-          avgValue: valueDays ? totalValue / valueDays : null,
-          historySource: "TPEx tpex_mainboard_daily_close_quotes 近可用日行情",
-          historyWindow: latestRows.length ? `${formatTWSEDate(latestRows.at(-1)?.Date)} ~ ${formatTWSEDate(latestRows[0]?.Date)}` : "",
-        });
-      }
-    }
-
-    return map;
-  })();
-  return screenHistoryReady;
 }
 
 function calcPercentChange(value, change) {
@@ -3271,12 +3091,6 @@ function stripHtml(value) {
 function parseTaifexSignedNumber(value) {
   const cleaned = String(value || "").replace(/[\u25b2\u25bc]/g, "").replace("%", "").trim();
   return parseNum(cleaned);
-}
-
-function formatCompactTime(value) {
-  const digits = String(value || "").replace(/\D/g, "").padStart(6, "0").slice(-6);
-  if (!digits || digits === "000000") return "";
-  return `${digits.slice(0, 2)}:${digits.slice(2, 4)}:${digits.slice(4, 6)}`;
 }
 
 function getFuturesMonthKey(value) {
@@ -3333,34 +3147,6 @@ function rollExpiringFrontFuturesRows(rows) {
     const skipMonth = skipByGroup.get(key);
     return !skipMonth || getFuturesMonthKey(row?.month) !== skipMonth;
   });
-}
-
-function parseTaifexFuturesWeb(html) {
-  const text = String(html || "");
-  if (!text) return null;
-  const rowMatches = text.match(/<tr\b[\s\S]*?<\/tr>/gi) || [];
-  const txRows = rowMatches
-    .map((row) => {
-      const cells = [...row.matchAll(/<t[dh]\b[^>]*>([\s\S]*?)<\/t[dh]>/gi)].map((m) => stripHtml(m[1]));
-      return { row, cells };
-    })
-    .filter(({ cells }) => cells[0] === "TX" && /^\d{6}$/.test(cells[1] || ""));
-  if (!txRows.length) return null;
-  const currentMonth = pickVisibleFuturesFrontMonth(txRows.map(({ cells }) => cells[1]));
-  const target = txRows.find(({ cells }) => cells[1] === currentMonth) || txRows[0];
-  const cells = target.cells;
-  const last = parseTaifexSignedNumber(cells[5]);
-  const change = parseTaifexSignedNumber(cells[6]);
-  const percent = parseTaifexSignedNumber(cells[7]);
-  if (!Number.isFinite(last)) return null;
-  return {
-    contract: cells[0],
-    month: cells[1],
-    last,
-    change: Number.isFinite(change) ? change : null,
-    percent: Number.isFinite(percent) ? percent : null,
-    source: `TAIFEX ${cells[0]} ${cells[1]} 官方盤後交易時段`,
-  };
 }
 
 function normalizeTaifexOfficialFuturesRow(cells, session = "一般") {
@@ -3587,116 +3373,6 @@ function normalizeFuturesRow(row) {
   };
 }
 
-function calcPercentFromRef(last, change, ref) {
-  return Number.isFinite(change) && Number.isFinite(ref) && ref !== 0 ? (change / ref) * 100 : calcPercentChange(last, change);
-}
-
-function inferTaifexMISSession(row) {
-  const marketType = String(row?.__marketType || "").trim();
-  const symbolId = String(row?.SymbolID || "").trim();
-  if (marketType === "0" || /-F$/i.test(symbolId)) return "一般";
-  if (marketType === "1" || /-M$/i.test(symbolId)) return "盤後";
-  const name = `${row?.DispCName || ""}${row?.DispEName || ""}`;
-  if (name.includes("全")) return "盤後";
-  const status = String(row?.Status || "").trim();
-  return status === "TC" ? "一般" : "盤後";
-}
-
-function normalizeTaifexMISQuote(row, index = 0) {
-  const name = String(row?.DispCName || "").trim();
-  const displayName = String(row?.DispEName || "").trim();
-  const symbolId = String(row?.SymbolID || "").trim();
-  const contract = symbolId.startsWith("MX") || displayName.startsWith("MTX") || displayName.startsWith("MX")
-    ? "MTX"
-    : symbolId.startsWith("TM") || displayName.startsWith("TM")
-      ? "TMF"
-      : "TX";
-  const last = parseNum(row?.CLastPrice);
-  const change = parseNum(row?.CDiff);
-  const ref = parseNum(row?.CRefPrice);
-  const diffRate = parseNum(row?.CDiffRate);
-  const time = String(row?.CTime || "").trim();
-  const formattedTime = formatCompactTime(time);
-  const status = String(row?.Status || "").trim();
-  const session = inferTaifexMISSession(row);
-  return {
-    date: "",
-    contract,
-    label: futuresLabel(contract),
-    month: displayName.replace(/^[A-Z]+/i, "") || name.replace(/[^\d]/g, "") || "",
-    session,
-    open: parseNum(row?.COpenPrice),
-    high: parseNum(row?.CHighPrice),
-    low: parseNum(row?.CLowPrice),
-    last,
-    change,
-    percent: Number.isFinite(diffRate) ? diffRate : calcPercentFromRef(last, change, ref),
-    volume: parseNum(row?.CTotalVolume),
-    settlement: null,
-    openInterest: null,
-    bestBid: parseNum(row?.CBidPrice1),
-    bestAsk: parseNum(row?.CAskPrice1),
-    ref,
-    time,
-    status,
-    marketType: String(row?.__marketType || "").trim(),
-    order: index,
-    source: `TAIFEX MIS 即時行情 ${session}${formattedTime ? ` ${formattedTime}` : ""}`,
-  };
-}
-
-function pickTaifexMISFrontRows(quotes) {
-  const normalized = (quotes || [])
-    .map(normalizeTaifexMISQuote)
-    .filter((row) => ["TX", "MTX", "TMF"].includes(row.contract) && Number.isFinite(row.last) && /^\d+$/.test(row.month))
-    .sort((a, b) => a.contract.localeCompare(b.contract) || a.order - b.order);
-  const byContract = {};
-  for (const contract of ["TX", "MTX", "TMF"]) {
-    const rows = normalized.filter((row) => row.contract === contract);
-    const frontMonth = pickVisibleFuturesFrontMonth(rows.map((row) => row.month)) || rows[0]?.month || "";
-    const frontRows = rows.filter((row) => row.month === frontMonth);
-    byContract[contract] = {
-      regular: frontRows.find((row) => row.session === "一般") || null,
-      afterHour: frontRows.find((row) => row.session === "盤後") || null,
-    };
-  }
-  return {
-    byContract,
-    regular: byContract.TX?.regular || null,
-    afterHour: byContract.TX?.afterHour || null,
-  };
-}
-
-async function loadTaifexMISQuotes() {
-  if (futuresMISReady) return futuresMISReady;
-  futuresMISReady = (async () => {
-    const requests = [];
-    for (const MarketType of ["0", "1"]) {
-      for (const CID of ["TXF", "MXF", "TMF"]) {
-        requests.push(postJSON(MARKET_INDEX_ENDPOINTS.futuresMIS, {
-          MarketType,
-          SymbolType: "F",
-          KindID: "1",
-          CID,
-          ExpireMonth: "",
-          RowSize: "999",
-          PageNo: "",
-          SortColumn: "",
-          AscDesc: "A",
-        }, `TAIFEX MIS 期貨即時行情 ${CID}`, { timeoutMs: 10000 }));
-      }
-    }
-    const results = await Promise.allSettled(requests);
-    const list = results.flatMap((result, requestIndex) => {
-      const rows = result.status === "fulfilled" && Array.isArray(result.value?.RtData?.QuoteList) ? result.value.RtData.QuoteList : [];
-      const marketType = requestIndex < 3 ? "0" : "1";
-      return rows.map((row) => ({ ...row, __marketType: marketType }));
-    });
-    return { raw: results, quotes: list, ...pickTaifexMISFrontRows(list) };
-  })();
-  return futuresMISReady;
-}
-
 async function loadFuturesData() {
   if (futuresDataReady) return futuresDataReady;
   futuresDataReady = (async () => {
@@ -3745,41 +3421,6 @@ async function loadFuturesData() {
     return { rows, officialAfterHourRows };
   })();
   return futuresDataReady;
-}
-
-function pickTaifexFullQuote(mis) {
-  if (!mis) return null;
-  return mis.afterHour || mis.regular || null;
-}
-
-function getFrontFuturesRows(rows) {
-  return ["TX", "MTX", "TMF", "TE", "TF", "GTF"]
-    .map((contract) => {
-      const list = rows
-        .filter((row) => row.contract === contract && !row.month.includes("/") && Number.isFinite(row.last))
-        .sort((a, b) => a.month.localeCompare(b.month) || (a.session === "一般" ? -1 : 1));
-      const frontMonth = pickVisibleFuturesFrontMonth(list.map((row) => row.month));
-      const frontRows = frontMonth ? list.filter((row) => row.month === frontMonth) : list;
-      return frontRows.find((row) => row.session === "一般") || frontRows[0] || null;
-    })
-    .filter(Boolean);
-}
-
-function normalizeMISIndex(item, { key, title, source, accent }) {
-  const value = parseNum(item?.z) ?? parseNum(item?.y);
-  const prev = parseNum(item?.y);
-  const change = Number.isFinite(value) && Number.isFinite(prev) ? value - prev : null;
-  return normalizeIndexSummary({
-    key,
-    title,
-    value,
-    change,
-    percent: calcPercentChange(value, change),
-    source,
-    accent,
-    date: formatTWSEDate(item?.d),
-    time: String(item?.t || "").trim(),
-  });
 }
 
 async function fetchMarketIndexCharts() {
@@ -3850,10 +3491,6 @@ function money(value) {
   if (value === null || value === undefined || value === "") return "—";
   const n = parseNum(value);
   return Number.isFinite(n) ? `NT$${n.toLocaleString("zh-TW", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : "—";
-}
-
-function refreshTimeText(time = lastMarketRefreshAt || Date.now()) {
-  return new Date(time).toLocaleTimeString("zh-TW", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
 }
 
 function pct(value) {
@@ -4117,20 +3754,6 @@ async function postJSON(url, payload, label, options = {}) {
     throw new Error(`${label} HTTP ${response.status}${detail ? `：${detail}` : ""}`);
   }
   return JSON.parse(text.trim());
-}
-
-async function fetchText(url, label, options = {}) {
-  const response = await fetchWithTimeout(proxyURL(url), { cache: "no-store" }, options.timeoutMs);
-  const text = await response.text();
-  if (!response.ok) {
-    let detail = text.slice(0, 220);
-    try {
-      const payload = JSON.parse(text);
-      detail = payload.message || payload.error || detail;
-    } catch (_) {}
-    throw new Error(`${label} HTTP ${response.status}${detail ? `：${detail}` : ""}`);
-  }
-  return text;
 }
 
 function normalizeWarrantCode(value) {
@@ -5193,74 +4816,6 @@ async function fetchMarginBalance(code, ex) {
       offsetting: pickNumber(row, ["資券互抵"]),
       unit: "張",
       source: "TWSE OpenAPI 集中市場融資融券餘額",
-    };
-  } catch (_) {
-    return null;
-  }
-}
-
-function normalizeDividendRow(row, ex) {
-  if (!row) return null;
-  if (ex === "o") {
-    return {
-      date: formatTWSEDate(row.ExRrightsExDividendDate),
-      type: row.ExRrightsExDividend || "",
-      cashDividend: pickNumber(row, ["CashDividend"]),
-      stockDividendRatio: pickNumber(row, ["StockDividendRatio"]),
-      subscriptionPrice: pickNumber(row, ["SubscriptionPricePerShare"]),
-      source: "TPEx OpenAPI 上櫃股票除權除息預告表",
-    };
-  }
-  return {
-    date: formatTWSEDate(row.Date),
-    type: row.Exdividend || "",
-    cashDividend: pickNumber(row, ["CashDividend"]),
-    stockDividendRatio: pickNumber(row, ["StockDividendRatio"]),
-    subscriptionPrice: pickNumber(row, ["SubscriptionPricePerShare"]),
-    source: "TWSE OpenAPI 上市股票除權除息預告表",
-  };
-}
-
-async function fetchDividendSchedule(code, ex, currentPrice) {
-  try {
-    const url = ex === "o" ? STOCK_OFFICIAL_ENDPOINTS.otcDividend : STOCK_OFFICIAL_ENDPOINTS.listedDividend;
-    const rows = await fetchJSON(url, ex === "o" ? "TPEx 除權息預告" : "TWSE 除權息預告");
-    const codeKeys = ex === "o" ? ["SecuritiesCompanyCode"] : ["Code"];
-    const matches = (Array.isArray(rows) ? rows : []).filter((row) => codeKeys.some((key) => String(row?.[key] || "").trim().toUpperCase() === String(code).toUpperCase()));
-    if (!matches.length) return null;
-    const normalized = matches.map((row) => normalizeDividendRow(row, ex)).filter(Boolean)
-      .sort((a, b) => String(b.date || "").localeCompare(String(a.date || "")));
-    const latest = normalized[0] || null;
-    if (!latest) return null;
-    const price = parseNum(currentPrice);
-    latest.calculatedYield = Number.isFinite(latest.cashDividend) && Number.isFinite(price) && price > 0
-      ? (latest.cashDividend / price) * 100
-      : null;
-    latest.yieldPrice = price;
-    return latest;
-  } catch (_) {
-    return null;
-  }
-}
-
-async function fetchPublicOffering(code) {
-  try {
-    const data = await fetchJSON(STOCK_OFFICIAL_ENDPOINTS.publicOffering, "TWSE 公開申購公告", { timeoutMs: 15000 });
-    const fields = data?.fields || [];
-    const rows = Array.isArray(data?.data) ? data.data.map((row) => mapTwseTableRow(fields, row)) : [];
-    const row = rows.find((item) => String(item["證券代號"] || "").trim().toUpperCase() === String(code).toUpperCase());
-    if (!row) return null;
-    return {
-      drawDate: formatTWSEDate(row["抽籤日期"]),
-      name: row["證券名稱"] || "",
-      market: row["發行市場"] || "",
-      startDate: formatTWSEDate(row["申購開始日"]),
-      endDate: formatTWSEDate(row["申購結束日"]),
-      price: parseNum(row["承銷價(元)"] || row["實際承銷價(元)"]),
-      shares: pickNumber(row, ["申購股數"]),
-      winningRate: parseNum(row["中籤率(%)"]),
-      status: row["取消公開抽籤 "] || "",
-      source: "TWSE 官方公開申購公告-抽籤日程表",
     };
   } catch (_) {
     return null;
@@ -6384,10 +5939,6 @@ function renderRow(label, value, color = "") {
   return `<div class="data-row"><span class="data-label">${htmlEscape(label)}</span><span class="data-value" ${color ? `style="color:${color}"` : ""}>${htmlEscape(value ?? "—")}</span></div>`;
 }
 
-function renderCard(title, tag, accent, body) {
-  return `<div class="card" style="border-color:${accent}1f"><div class="card-head"><span class="tag" style="color:${accent};background:${accent}1a">${htmlEscape(tag)}</span><span class="card-title">${htmlEscape(title)}</span></div>${body}</div>`;
-}
-
 function quoteKey(item) {
   return `${item.market}:${item.code}`;
 }
@@ -6405,169 +5956,6 @@ function writePortfolioPositions(items) {
   try {
     localStorage.setItem(PORTFOLIO_STORAGE_KEY, JSON.stringify(items));
   } catch (_) {}
-}
-
-async function portfolioApi(path, options = {}) {
-  const headers = { ...(options.headers || {}) };
-  if (options.body && !Object.keys(headers).some((key) => key.toLowerCase() === "content-type")) {
-    headers["Content-Type"] = "application/json";
-  }
-  const response = await fetch(apiURL(path), {
-    credentials: "include",
-    headers,
-    ...options,
-  });
-  const data = await response.json().catch(() => ({}));
-  if (!response.ok || data.ok === false) throw new Error(data.error || `HTTP ${response.status}`);
-  return data;
-}
-
-async function loadPortfolioSecurityConfig(force = false) {
-  if (portfolioSecurityState.loaded && !force) return portfolioSecurityState;
-  if (portfolioSecurityState.loading) return portfolioSecurityState;
-  portfolioSecurityState.loading = true;
-  try {
-    const response = await fetch(apiURL("/api/public-config"), { cache: "no-store", credentials: "same-origin" });
-    const data = await response.json().catch(() => ({}));
-    portfolioSecurityState.turnstileEnabled = Boolean(data.turnstileEnabled && data.turnstileSiteKey);
-    portfolioSecurityState.turnstileSiteKey = String(data.turnstileSiteKey || "");
-    portfolioSecurityState.authReady = data.authReady !== false;
-    portfolioSecurityState.authMode = String(data.authMode || "");
-    portfolioSecurityState.authMessage = String(data.authMessage || "");
-    portfolioSecurityState.loaded = true;
-  } catch (_) {
-    portfolioSecurityState.turnstileEnabled = false;
-    portfolioSecurityState.turnstileSiteKey = "";
-    portfolioSecurityState.authReady = false;
-    portfolioSecurityState.authMode = "";
-    portfolioSecurityState.authMessage = "帳號同步暫時無法使用";
-    portfolioSecurityState.loaded = true;
-  } finally {
-    portfolioSecurityState.loading = false;
-  }
-  return portfolioSecurityState;
-}
-
-function mountPortfolioTurnstile() {
-  const slot = resultSlot.querySelector("#portfolioTurnstile");
-  if (!slot) return;
-  if (!portfolioSecurityState.turnstileEnabled || !portfolioSecurityState.turnstileSiteKey) return;
-  const renderWidget = () => {
-    if (!window.turnstile?.render) return false;
-    slot.innerHTML = "";
-    portfolioTurnstileWidgetId = window.turnstile.render(slot, {
-      sitekey: portfolioSecurityState.turnstileSiteKey,
-      theme: "light",
-      size: "flexible",
-    });
-    return true;
-  };
-  if (renderWidget()) return;
-  window.setTimeout(renderWidget, 150);
-}
-
-async function loadPortfolioAuth(force = false) {
-  if (portfolioCloudState.loaded && !force) return portfolioCloudState.user;
-  try {
-    const data = await portfolioApi("/api/auth/me");
-    portfolioCloudState.user = data.user || null;
-    portfolioCloudState.loaded = true;
-    if (!portfolioCloudState.user) portfolioCloudState.portfolioLoaded = false;
-  } catch (_) {
-    portfolioCloudState.user = null;
-    portfolioCloudState.loaded = true;
-    portfolioCloudState.portfolioLoaded = false;
-  }
-  return portfolioCloudState.user;
-}
-
-function normalizePortfolioItemsForMerge(items) {
-  return (Array.isArray(items) ? items : [])
-    .map((item) => {
-      try {
-        return normalizePortfolioPosition(item);
-      } catch (_) {
-        return null;
-      }
-    })
-    .filter(Boolean);
-}
-
-function mergePortfolioItems(localItems, cloudItems) {
-  const merged = [];
-  const seen = new Set();
-  for (const item of [...normalizePortfolioItemsForMerge(cloudItems), ...normalizePortfolioItemsForMerge(localItems)]) {
-    const key = item.id || `${item.type}|${item.symbol}|${item.quantity}|${item.cost}`;
-    if (seen.has(key)) continue;
-    seen.add(key);
-    merged.push(item);
-  }
-  return merged;
-}
-
-async function savePortfolioToCloud(items = readPortfolioPositions()) {
-  if (!portfolioCloudState.user) return false;
-  portfolioCloudState.syncing = true;
-  try {
-    const data = await portfolioApi("/api/portfolio", {
-      method: "PUT",
-      body: JSON.stringify({ items }),
-    });
-    portfolioCloudState.lastSync = data.updatedAt || new Date().toISOString();
-    portfolioCloudState.message = "已同步到雲端";
-    return true;
-  } catch (error) {
-    portfolioCloudState.message = `雲端同步失敗：${error.message}`;
-    return false;
-  } finally {
-    portfolioCloudState.syncing = false;
-  }
-}
-
-async function loadPortfolioFromCloud({ mergeLocal = false } = {}) {
-  if (!portfolioCloudState.user) return readPortfolioPositions();
-  try {
-    const data = await portfolioApi("/api/portfolio");
-    const cloudItems = normalizePortfolioItemsForMerge(data.items || []);
-    const localItems = readPortfolioPositions();
-    const nextItems = mergeLocal ? mergePortfolioItems(localItems, cloudItems) : cloudItems;
-    writePortfolioPositions(nextItems);
-    portfolioCloudState.portfolioLoaded = true;
-    portfolioCloudState.lastSync = data.updatedAt || portfolioCloudState.lastSync;
-    portfolioCloudState.message = nextItems.length ? "已載入雲端自選" : "雲端目前沒有自選資料";
-    if (mergeLocal && nextItems.length) await savePortfolioToCloud(nextItems);
-    return nextItems;
-  } catch (error) {
-    portfolioCloudState.message = `讀取雲端失敗：${error.message}`;
-    portfolioCloudState.portfolioLoaded = true;
-    return readPortfolioPositions();
-  }
-}
-
-function queuePortfolioCloudSync(items = readPortfolioPositions()) {
-  if (!portfolioCloudState.user) return;
-  savePortfolioToCloud(items).catch(() => {});
-}
-
-async function loginPortfolioAccount(username, password, mode = "login") {
-  const endpoint = mode === "register" ? "/api/auth/register" : "/api/auth/login";
-  const data = await portfolioApi(endpoint, {
-    method: "POST",
-    body: JSON.stringify({ username, password }),
-  });
-  portfolioCloudState.user = data.user || null;
-  portfolioCloudState.loaded = true;
-  portfolioCloudState.portfolioLoaded = false;
-  portfolioCloudState.message = mode === "register" ? "註冊成功，已啟用雲端同步" : "登入成功，已啟用雲端同步";
-  await loadPortfolioFromCloud({ mergeLocal: true });
-}
-
-async function logoutPortfolioAccount() {
-  await portfolioApi("/api/auth/logout", { method: "POST", body: "{}" }).catch(() => {});
-  portfolioCloudState.user = null;
-  portfolioCloudState.loaded = true;
-  portfolioCloudState.portfolioLoaded = false;
-  portfolioCloudState.message = "已登出，後續變更只會保存在此裝置";
 }
 
 function normalizePortfolioPosition(inputItem) {
@@ -6775,57 +6163,6 @@ async function enrichPortfolioPositions(items) {
   }));
 }
 
-function renderPortfolioAuthPanel() {
-  const user = portfolioCloudState.user;
-  const status = portfolioCloudState.syncing ? "同步中..." : portfolioCloudState.message;
-  if (user) {
-    return `
-      <section class="market-stock-panel portfolio-auth-panel">
-        <div class="market-sector-head">
-          <div>
-            <h2>帳號同步</h2>
-          </div>
-          <div class="portfolio-auth-status">已登入 ${htmlEscape(user.username)}</div>
-        </div>
-        <div class="portfolio-auth-actions">
-          <button class="portfolio-action-button" type="button" data-portfolio-cloud-sync>同步雲端</button>
-          <button class="portfolio-action-button portfolio-delete-button" type="button" data-portfolio-logout>登出</button>
-          <span>${htmlEscape(status || "此帳號會保存自選部位，換裝置登入後可讀取。")}</span>
-        </div>
-      </section>
-    `;
-  }
-  if (!portfolioSecurityState.authReady) {
-    return `
-      <section class="market-stock-panel portfolio-auth-panel">
-        <div class="market-sector-head">
-          <div>
-            <h2>帳號同步</h2>
-          </div>
-        </div>
-        <div class="portfolio-auth-note">${htmlEscape(portfolioSecurityState.authMessage || "帳號同步暫時停用")}</div>
-      </section>
-    `;
-  }
-  return `
-    <section class="market-stock-panel portfolio-auth-panel">
-      <div class="market-sector-head">
-        <div>
-          <h2>帳號同步</h2>
-        </div>
-      </div>
-      <form id="portfolioAuthForm" class="portfolio-auth-form">
-        <label><span>帳號</span><input name="username" type="text" autocomplete="username" placeholder="Email 或自訂帳號" required /></label>
-        <label><span>密碼</span><input name="password" type="password" autocomplete="current-password" placeholder="至少 8 個字元" required /></label>
-        ${portfolioSecurityState.turnstileEnabled ? `<div class="portfolio-turnstile-row"><span>網站驗證</span><div id="portfolioTurnstile" class="portfolio-turnstile-slot"></div></div>` : ""}
-        <button type="submit" name="authAction" value="login">登入</button>
-        <button type="submit" name="authAction" value="register">註冊</button>
-      </form>
-      <div class="portfolio-auth-note">${htmlEscape(status || "未登入時仍會保存在此裝置；登入後會同步到雲端。")}${portfolioSecurityState.authMode === "local-test" ? "（本地測試驗證模式）" : ""}</div>
-    </section>
-  `;
-}
-
 function getPortfolioMetrics(items, enrichedItems) {
   const totalQuantity = items.reduce((sum, item) => sum + item.quantity, 0);
   const totalCost = items.reduce((sum, item) => sum + item.quantity * item.cost, 0);
@@ -6977,24 +6314,6 @@ async function renderPortfolioPage() {
   if (currentMode !== "portfolio") return;
   resultSlot.innerHTML = renderPortfolioPageContent(items, enrichedItems, editItem);
   startPortfolioRefresh();
-}
-
-function renderBadge(signal) {
-  const presets = [
-    ["黃藍", UI_COLORS.accentSoft, UI_COLORS.accent, "黃藍燈・景氣轉佳"],
-    ["黃紅", UI_COLORS.warningSoft, UI_COLORS.warning, "黃紅燈・景氣偏熱"],
-    ["藍", UI_COLORS.accentSoft, UI_COLORS.accent, "藍燈・景氣低迷"],
-    ["綠", UI_COLORS.downSoft, UI_COLORS.down, "綠燈・景氣穩定"],
-    ["紅", UI_COLORS.upSoft, UI_COLORS.up, "紅燈・風險升高"],
-  ];
-  const [, bg, color, label] = presets.find(([key]) => String(signal || "").includes(key)) || ["", UI_COLORS.canvas, UI_COLORS.muted, signal || "未知"];
-  return `<span class="badge" style="background:${bg};color:${color};border-color:${color}28"><span class="badge-dot" style="background:${color};box-shadow:0 0 5px ${color}"></span>${htmlEscape(label)}</span>`;
-}
-
-function renderBar(value, label) {
-  const p = Math.min(Math.max(Number(value) || 0, 0), 1);
-  const color = p >= 0.6 ? UI_COLORS.down : p >= 0.45 ? UI_COLORS.warning : UI_COLORS.up;
-  return `<div class="bar"><div class="bar-meta"><span>${htmlEscape(label)}</span><span style="color:${color};font-weight:700">${pct(value)}</span></div><div class="bar-track"><div class="bar-fill" style="width:${p * 100}%;background:linear-gradient(90deg,${color}55,${color})"></div></div></div>`;
 }
 
 function renderMetricCard(title, tag, value, detail, accent = UI_COLORS.accent) {
@@ -7367,12 +6686,6 @@ function renderFinancialQuarterRows(s5) {
   `;
 }
 
-function renderFinancialDetailRows(s5) {
-  return getFinancialRows(s5)
-    .map(([label, value]) => renderRow(label, value, UI_COLORS.accent))
-    .join("");
-}
-
 function renderTerminalStat(label, value, tone = "") {
   return `<div class="terminal-stat"><span>${htmlEscape(label)}</span><b class="${tone}">${htmlEscape(value ?? "—")}</b></div>`;
 }
@@ -7427,37 +6740,6 @@ function renderStockTerminalSummary(report) {
   `;
 }
 
-function renderStockMetricMatrix(report) {
-  const s1 = report.section1;
-  const s2 = report.section2;
-  const s5 = report.section5 || {};
-  const rows = [
-    ["估值", "本益比", parseValuationLines(s1.pe_ratio).pe, ""],
-    ["估值", "股價淨值比", parseValuationLines(s1.pe_ratio).pb, ""],
-    ["估值", "殖利率", parseValuationLines(s1.pe_ratio).yieldText, ""],
-    ["動能", "支撐", money(s2.P_support), "up"],
-    ["動能", "目標", money(s2.P_target), "up"],
-    ["動能", "動能幅度", `NT$${fixed(s2.momentum, 2)}`, Number(s2.momentum) >= 0 ? "up" : "down"],
-    ["財務", "每股淨值", fixed(s5.bookValuePerShare, 2), ""],
-    ["財務", "每股調整淨值", fixed(s5.adjustedBookValuePerShare, 2), ""],
-    ["財務", "ROE調整基準值", fixed(s5.roeAdjustedBase, 2), ""],
-  ];
-  return `
-    <section class="terminal-matrix">
-      <div class="terminal-section-title">指標矩陣</div>
-      <div class="terminal-matrix-table">
-        ${rows.map(([group, label, value, tone]) => `
-          <div class="terminal-matrix-row">
-            <span>${htmlEscape(group)}</span>
-            <b>${htmlEscape(label)}</b>
-            <strong class="${tone}">${htmlEscape(value || "—")}</strong>
-          </div>
-        `).join("")}
-      </div>
-    </section>
-  `;
-}
-
 function priceBandStatus(base, price) {
   const band = benchmarkBandInfo(base, price);
   if (!band) return null;
@@ -7502,12 +6784,6 @@ function renderPriceBenchmarkCard(s5, currentPrice = liveData?.price) {
       <p class="benchmark-note">基準值依每股淨值與最近四季 ROE 計算；基準差是現價相對基準值的距離。這是資料比較工具，不是目標價。</p>
     </div>
   `;
-}
-
-function movingAverageAt(rows, index, period) {
-  if (index + 1 < period) return null;
-  const slice = rows.slice(index + 1 - period, index + 1).map((row) => row.close).filter(Number.isFinite);
-  return slice.length === period ? slice.reduce((sum, value) => sum + value, 0) / period : null;
 }
 
 function getTradingViewExchange(value) {
@@ -8273,78 +7549,6 @@ function renderInteractiveKLine(card) {
   syncKLineIndicatorVisibility(card);
 }
 
-function initKLineInteractions(root = document) {
-  root.querySelectorAll("[data-kline-card]").forEach((card) => {
-    if (card.__klineReady) return;
-    card.__klineReady = true;
-    const zoom = card.querySelector("[data-kline-zoom]");
-    const redraw = () => renderInteractiveKLine(card);
-    zoom?.addEventListener("input", redraw);
-    zoom?.addEventListener("change", redraw);
-    const svg = card.querySelector("[data-kline-svg]");
-    const tooltip = card.querySelector("[data-kline-tooltip]");
-    svg?.addEventListener("wheel", (event) => {
-      const control = card.querySelector("[data-kline-zoom]");
-      if (!control) return;
-      event.preventDefault();
-      const current = Number(control.value) || Number(control.max) || 80;
-      const next = current + (event.deltaY > 0 ? 10 : -10);
-      control.value = String(Math.min(Number(control.max), Math.max(Number(control.min), next)));
-      renderInteractiveKLine(card);
-    }, { passive: false });
-    svg?.addEventListener("mousemove", (event) => {
-      const state = card.__klineState;
-      if (!state || !tooltip) return;
-      const rect = svg.getBoundingClientRect();
-      const sx = ((event.clientX - rect.left) / rect.width) * state.width;
-      const sy = ((event.clientY - rect.top) / rect.height) * state.height;
-      const minX = state.pad.left;
-      const maxX = state.width - state.pad.right;
-      if (sx < minX || sx > maxX || sy < state.pad.top || sy > state.volumeTop + state.volumeH) {
-        tooltip.hidden = true;
-        svg.querySelector("[data-kline-crosshair]")?.setAttribute("hidden", "");
-        return;
-      }
-      const index = Math.min(state.rows.length - 1, Math.max(0, Math.round((sx - state.pad.left) / ((maxX - minX) / Math.max(state.rows.length - 1, 1)))));
-      const row = state.rows[index];
-      if (!row) return;
-      const cx = state.x(index);
-      const cy = state.y(row.close);
-      const crosshair = svg.querySelector("[data-kline-crosshair]");
-      if (crosshair) {
-        crosshair.removeAttribute("hidden");
-        crosshair.querySelector(".v")?.setAttribute("x1", cx.toFixed(2));
-        crosshair.querySelector(".v")?.setAttribute("x2", cx.toFixed(2));
-        crosshair.querySelector(".h")?.setAttribute("y1", cy.toFixed(2));
-        crosshair.querySelector(".h")?.setAttribute("y2", cy.toFixed(2));
-        crosshair.querySelector("circle")?.setAttribute("cx", cx.toFixed(2));
-        crosshair.querySelector("circle")?.setAttribute("cy", cy.toFixed(2));
-      }
-      const diff = Number(row.close) - Number(row.open);
-      tooltip.hidden = false;
-      tooltip.innerHTML = `
-        <b>${htmlEscape(row.date || "")}</b>
-        <span>開 ${money(row.open)}</span>
-        <span>高 ${money(row.high)}</span>
-        <span>低 ${money(row.low)}</span>
-        <span>收 ${money(row.close)}</span>
-        <span>量 ${htmlEscape(intText(row.volume))}</span>
-        <strong class="${marketMoveClass(diff)}">${formatMoveNumber(diff, 2)}</strong>
-      `;
-      const wrap = card.querySelector(".daily-k-stage, .kline-chart-wrap")?.getBoundingClientRect();
-      const left = Math.min((wrap?.width || rect.width) - 158, Math.max(8, event.clientX - (wrap?.left || rect.left) + 14));
-      const top = Math.min((wrap?.height || rect.height) - 142, Math.max(8, event.clientY - (wrap?.top || rect.top) + 14));
-      tooltip.style.left = `${left}px`;
-      tooltip.style.top = `${top}px`;
-    });
-    svg?.addEventListener("mouseleave", () => {
-      tooltip && (tooltip.hidden = true);
-      svg.querySelector("[data-kline-crosshair]")?.setAttribute("hidden", "");
-    });
-    renderInteractiveKLine(card);
-  });
-}
-
 function marketFilterItems(items, market) {
   if (market === "listed") return items.filter((item) => item.market === "listed");
   if (market === "otc") return items.filter((item) => item.market === "otc");
@@ -8399,81 +7603,6 @@ function getMarketSubindustryOptions(activeGroup, subindustryData, market = mark
     .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name, "zh-Hant"));
 }
 
-function buildSubindustryRows(activeGroup, subindustryOptions, quotes = new Map()) {
-  if (!activeGroup?.stocks?.length || !subindustryOptions?.length) return [];
-  const stockMap = new Map(activeGroup.stocks.map((stock) => [`${stock.market}:${stock.code}`, stock]));
-  return subindustryOptions.map((entry) => {
-    const stocks = (entry.stockKeys || []).map((key) => stockMap.get(key)).filter(Boolean);
-    const quoteRows = stocks
-      .map((stock) => ({ stock, quote: quotes.get(quoteKey(stock)) || null }))
-      .filter((item) => item.quote);
-    const avgPctSource = quoteRows.map((item) => parseNum(item.quote.changePct)).filter(Number.isFinite);
-    const avgPct = avgPctSource.length
-      ? avgPctSource.reduce((sum, value) => sum + value, 0) / avgPctSource.length
-      : null;
-    const tradeValue = quoteRows.reduce((sum, item) => sum + (parseNum(item.quote.value) || 0), 0);
-    return {
-      ...entry,
-      avgPct,
-      tradeValue,
-      sampleStocks: quoteRows
-        .sort((a, b) => (parseNum(b.quote.value) || 0) - (parseNum(a.quote.value) || 0))
-        .slice(0, 3)
-        .map((item) => ({
-          code: item.stock.code,
-          name: item.stock.name,
-          close: renderMarketQuoteCell(item.quote.close, 2),
-        })),
-    };
-  }).sort((a, b) => (parseNum(b.tradeValue) || 0) - (parseNum(a.tradeValue) || 0) || b.count - a.count || a.name.localeCompare(b.name, "zh-Hant"));
-}
-
-function renderMarketSubindustryBoard(subindustryOptions, activeSubindustry, activeGroup, quotes) {
-  if (!subindustryOptions.length) return "";
-  const rows = buildSubindustryRows(activeGroup, subindustryOptions, quotes);
-  const topButtons = rows.slice(0, 12);
-  return `
-    <section class="market-content-group market-subindustry-section">
-      <div class="market-sector-head">
-        <div>
-          <div class="metric-tag">Subindustry</div>
-          <h2>細產業</h2>
-        </div>
-      </div>
-      <div class="market-subindustry-toolbar">
-        <div class="market-subindustry-chip-row">
-          <button class="market-subindustry-chip ${!marketState.subIndustry ? "active" : ""}" type="button" data-market-subindustry="">全部</button>
-          ${topButtons.map((entry) => `<button class="market-subindustry-chip ${activeSubindustry?.code === entry.code ? "active" : ""}" type="button" data-market-subindustry="${htmlEscape(entry.code)}">${htmlEscape(entry.name)}<span>${entry.count.toLocaleString("zh-TW")}</span></button>`).join("")}
-        </div>
-      </div>
-      <div class="subindustry-grid">
-        ${rows.map((entry) => {
-          const tone = marketMoveClass(entry.avgPct);
-          const avgText = formatMovePercent(entry.avgPct, 2);
-          return `
-            <button class="subindustry-card ${activeSubindustry?.code === entry.code ? "active" : ""}" type="button" data-market-subindustry="${htmlEscape(entry.code)}">
-              <span class="subindustry-card-head">
-                <b>${htmlEscape(entry.name)}</b>
-                <span>${entry.count.toLocaleString("zh-TW")} 檔</span>
-              </span>
-              <span class="subindustry-card-metrics">
-                <span class="subindustry-card-metric">
-                  <small>平均漲跌幅</small>
-                  <strong class="${tone}">${avgText}</strong>
-                </span>
-                <span class="subindustry-card-metric">
-                  <small>成交金額</small>
-                  <strong>${formatMarketAmount(entry.tradeValue)}</strong>
-                </span>
-              </span>
-            </button>
-          `;
-        }).join("")}
-      </div>
-    </section>
-  `;
-}
-
 function calcSectorMoves(items, quotes) {
   const groups = getIndustryGroups(items);
   return groups.map((group) => {
@@ -8506,14 +7635,6 @@ function calcSectorMoves(items, quotes) {
     const bv = Number.isFinite(b.avgPct) ? b.avgPct : -Infinity;
     return bv - av || b.tradeValue - a.tradeValue || b.count - a.count;
   });
-}
-
-function formatMarketAmount(value) {
-  const n = parseNum(value);
-  if (!Number.isFinite(n)) return "—";
-  if (n >= 100000000) return `${(n / 100000000).toLocaleString("zh-TW", { maximumFractionDigits: 1 })} 億`;
-  if (n >= 10000) return `${(n / 10000).toLocaleString("zh-TW", { maximumFractionDigits: 0 })} 萬`;
-  return n.toLocaleString("zh-TW", { maximumFractionDigits: 0 });
 }
 
 function formatAmountYi(value, signed = false) {
@@ -8564,62 +7685,6 @@ function calcGroupFlowStats(stocks = [], quotes) {
   };
 }
 
-function renderSectorConcentrationSection(group, quotes) {
-  const stats = calcGroupFlowStats(group?.stocks || [], quotes);
-  const avgTone = marketMoveClass(stats.avgPct);
-  const avgText = Number.isFinite(stats.avgPct)
-    ? formatMoveText(stats.avgPct, (n) => `${n.toLocaleString("zh-TW", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}%`)
-    : "—";
-  const rows = stats.rankedStocks
-    .filter((item) => Number.isFinite(item.value) && item.value > 0)
-    .slice(0, 10)
-    .map((item, index) => {
-      const quote = item.quote || {};
-      const share = stats.tradeValue > 0 ? item.value / stats.tradeValue : null;
-      const pct = parseNum(quote.changePct);
-      const tone = marketMoveClass(pct);
-      const pctText = Number.isFinite(pct)
-        ? formatMoveText(pct, (n) => `${n.toLocaleString("zh-TW", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}%`)
-        : "—";
-      return `
-        <tr class="market-quote-row" data-stock-code="${htmlEscape(item.stock.code)}">
-          <td data-label="#">${index + 1}</td>
-          <td class="stock-name-cell"><b>${htmlEscape(item.stock.name)}</b><span>${htmlEscape(item.stock.code)} · ${htmlEscape(item.stock.marketLabel || "")} · ${htmlEscape(item.stock.industryName || "未分類")}</span></td>
-          <td data-label="成交金額">${formatMarketAmount(item.value)}</td>
-          <td data-label="類股占比">${Number.isFinite(share) ? `${(share * 100).toLocaleString("zh-TW", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}%` : "—"}</td>
-          <td data-label="漲跌幅" class="${tone}">${pctText}</td>
-        </tr>
-      `;
-    }).join("");
-  return `
-    <section class="market-content-group sector-concentration-section">
-      <div class="market-sector-head">
-        <div>
-          <h2>${htmlEscape(group?.name || "類股")}資金集中個股 Top 10</h2>
-          <div class="market-sector-caption">依當日成交金額由高至低，完整顯示前 10 檔。</div>
-        </div>
-        <div class="sector-stat-pills">
-          <span>平均 <b class="${avgTone}">${avgText}</b></span>
-          <span>紅 <b class="up">${stats.up}</b></span>
-          <span>綠 <b class="down">${stats.down}</b></span>
-          <span>平 <b>${stats.flat}</b></span>
-          <span>成交 <b>${formatMarketAmount(stats.tradeValue)}</b></span>
-        </div>
-      </div>
-      <div class="market-quote-table-wrap">
-        <table class="market-quote-table sector-concentration-table">
-          <thead>
-            <tr>
-              <th>#</th><th>股票</th><th>成交金額</th><th>類股占比</th><th>漲跌幅</th>
-            </tr>
-          </thead>
-          <tbody>${rows || `<tr><td colspan="5" class="market-empty-cell">此類股目前無成交金額資料</td></tr>`}</tbody>
-        </table>
-      </div>
-    </section>
-  `;
-}
-
 function renderSparkline(points, accent = UI_COLORS.accent) {
   const nums = points.map((point) => point.value).filter(Number.isFinite);
   if (nums.length < 2) return `<div class="index-chart-empty">資料不足</div>`;
@@ -8643,18 +7708,6 @@ function renderSparkline(points, accent = UI_COLORS.accent) {
       ${coords.map(([x, y]) => `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="3" fill="${accent}"></circle>`).join("")}
     </svg>
   `;
-}
-
-function calcMarketTurnover(items = [], quotes = new Map()) {
-  let validCount = 0;
-  const total = (items || []).reduce((sum, stock) => {
-    const quote = quotes?.get(`${stock.market}:${stock.code}`);
-    const value = parseNum(quote?.value);
-    if (!Number.isFinite(value)) return sum;
-    validCount += 1;
-    return sum + value;
-  }, 0);
-  return validCount ? total : null;
 }
 
 function renderIndexCards(charts = [], items = [], quotes = new Map()) {
@@ -8909,11 +7962,6 @@ let podcastTrackerSearchStock = "";
 let lastPodcastTrackerData = null;
 let lastPodcastTrackerRecords = [];
 
-function normalizePodcastEpisode(value) {
-  const digits = String(value || "").replace(/\D/g, "");
-  return digits ? String(Number(digits)).padStart(4, "0") : "";
-}
-
 const PODCAST_EPISODE_TOPIC_RULES = [
   ["AI 與雲端", /\bAI\b|人工智慧|Google|Gemini|COT|TPU|Cerebras|資料中心/i],
   ["半導體", /半導體|晶片|ASIC|NVIDIA|AMD|Marvell|伺服器|GPU|記憶體|DRAM|NAND|HBM/i],
@@ -8957,58 +8005,6 @@ function cleanPodcastLoadError(error) {
     .trim() || "PODCAST 資料暫時無法取得";
 }
 
-async function loadPodcastTrackerAssetFallback() {
-  return fetchJSON("/data/podcast-stock-tracker.json", "PODCAST 靜態個股追蹤資料", { timeoutMs: 20000 });
-}
-
-function buildPodcastLatestFallbackFromTracker(data, ep = "") {
-  const records = Array.isArray(data?.records) ? data.records : [];
-  if (!records.length) return null;
-  const targetEpisode = ep
-    ? Number(normalizePodcastEpisode(ep))
-    : Number(records.find((record) => Number.isFinite(Number(record?.episode)))?.episode);
-  if (!Number.isFinite(targetEpisode)) return null;
-  const episodeRecords = records.filter((record) => Number(record?.episode) === targetEpisode);
-  if (!episodeRecords.length) return null;
-  const first = episodeRecords[0] || {};
-  const seen = new Set();
-  const stocks = episodeRecords
-    .filter((record) => {
-      const code = String(record?.code || "").trim();
-      if (!code || seen.has(code)) return false;
-      seen.add(code);
-      return true;
-    })
-    .map((record) => ({
-      code: record.code || "",
-      name: record.name || "",
-      direction: record.direction || "",
-      reason: record.mention || "",
-    }));
-  return {
-    ok: true,
-    updatedAt: data?.updatedAt || new Date().toISOString(),
-    stale: true,
-    assetHit: true,
-    fallbackSource: "podcast-stock-tracker",
-    source: {
-      reports: "https://stockhomes.org/reports.json",
-      title: first.title || "",
-      category: "mk",
-      date: first.date || "",
-      dateText: first.date || "",
-      url: first.url || "",
-      sourcePath: "",
-      excerpt: "",
-      tags: [],
-      bodyTextLength: 0,
-      bodyPreview: "",
-      audioLinks: [],
-    },
-    analysis: { stocks, industries: [] },
-  };
-}
-
 async function loadPodcastLatest(_refresh = false, ep = "") {
   const params = new URLSearchParams();
   if (String(ep || "").trim()) params.set("ep", String(ep || "").replace(/\D/g, ""));
@@ -9022,19 +8018,6 @@ async function loadPodcastLatest(_refresh = false, ep = "") {
 
 async function loadPodcastEpisodes() {
   return fetchJSON("/api/podcast/episodes", "PODCAST 集數列表", { timeoutMs: 60000 });
-}
-
-async function loadPodcastStockTracker(refresh = false) {
-  const suffix = refresh ? "?refresh=1" : "";
-  try {
-    return await fetchJSON(`/api/podcast/stocks${suffix}`, "PODCAST 個股追蹤資料", { timeoutMs: 60000 });
-  } catch (error) {
-    try {
-      const asset = await loadPodcastTrackerAssetFallback();
-      return { ...asset, stale: true, assetHit: true, refreshError: cleanPodcastLoadError(error) };
-    } catch (_) {}
-    throw new Error(cleanPodcastLoadError(error));
-  }
 }
 
 function renderPodcastTabs() {
@@ -9156,34 +8139,6 @@ async function enrichPodcastIndustries(industries = []) {
       ...industry,
       relatedStocks,
       verifiedStockCount: relatedStocks.length,
-    };
-  });
-}
-
-async function enrichPodcastTrackerRecords(records = []) {
-  const [universe, quotes] = await Promise.all([
-    loadMarketUniverse().catch(() => []),
-    loadMarketClosingQuotes().catch(() => new Map()),
-  ]);
-  const stockMap = new Map((universe || []).map((stock) => [stock.code, stock]));
-  return records.map((item) => {
-    const code = String(item.code || "").trim().toUpperCase();
-    const stock = stockMap.get(code) || codeIndex.get(code) || resolveStock(item.code || item.name || "") || {};
-    const market = stock.market || (stock.ex === "o" ? "otc" : "listed");
-    const quote = quoteFromMarketQuote(quotes?.get(`${market}:${stock.code || code}`));
-    const episodeClose = parseNum(item.episodeClose);
-    const currentPrice = parseNum(quote?.price);
-    const sincePct = Number.isFinite(currentPrice) && Number.isFinite(episodeClose) && episodeClose !== 0
-      ? ((currentPrice / episodeClose) - 1) * 100
-      : null;
-    return {
-      ...item,
-      name: stock.name || item.name,
-      currentPrice,
-      currentPriceType: quote?.priceType || quote?.source || "",
-      currentDate: quote?.date || "",
-      currentTime: quote?.time || "",
-      sincePct,
     };
   });
 }
@@ -9533,36 +8488,6 @@ function renderPodcastPage(data, enrichedStocks = [], enrichedIndustries = []) {
     </div>`;
 }
 
-function renderPodcastTrackerPage(data, records = []) {
-  lastPodcastTrackerData = data;
-  lastPodcastTrackerRecords = Array.isArray(records) ? records : [];
-  const filteredRecords = filterPodcastTrackerRecords(lastPodcastTrackerRecords);
-  const updatedText = data?.cacheUpdatedAt || data?.updatedAt
-    ? new Date(data.cacheUpdatedAt || data.updatedAt).toLocaleString("zh-TW", { hour12: false })
-    : "—";
-  const episodeCount = buildPodcastTrackerGroups(filteredRecords).length;
-  resultSlot.innerHTML = `
-    <div class="market-dashboard podcast-dashboard fade-up">
-      ${renderPageStrip("Podcast Signals", "PODCAST 節目線索", "每日 22:00 更新", "podcast")}
-      ${renderPageFunctionGuide("podcast")}
-      ${renderPodcastTabs()}
-      ${renderPodcastTrackerSearch(lastPodcastTrackerRecords, filteredRecords)}
-      <section class="market-stock-panel podcast-panel">
-        <div class="market-sector-head">
-          <div><span class="section-kicker">個股追蹤</span><h2>每集內容提及個股</h2></div>
-          <div class="podcast-tracker-actions">
-            <span>${episodeCount.toLocaleString("zh-TW")} 集</span>
-            <span>${filteredRecords.length.toLocaleString("zh-TW")} 筆個股</span>
-            <span>更新 ${htmlEscape(updatedText)}</span>
-          </div>
-        </div>
-        ${renderPodcastTrackerTable(filteredRecords)}
-      </section>
-      ${renderPodcastDisclaimer()}
-    </div>
-  `;
-}
-
 const HELP_PAGE_SECTIONS = [
   {
     id: "podcast",
@@ -9721,33 +8646,6 @@ async function runHome() {
   } finally {
     if (currentMode === "home") setLoading(false);
   }
-}
-
-function renderStockLanding() {
-  const samples = [
-    ["2330", "台積電"],
-    ["0050", "元大台灣50"],
-    ["2317", "鴻海"],
-    ["2454", "聯發科"],
-  ];
-  return `
-    <div class="market-dashboard fade-up stock-landing-dashboard">
-      <section class="market-stock-panel stock-landing-panel">
-        <div class="stock-landing-copy">
-          <span class="section-kicker">個股查詢</span>
-          <h2>輸入股票代號或公司名稱開始查詢</h2>
-          <p>查一檔股票後，會依序顯示 TWSE MIS 即時股價、官方財務欄位、價格基準值、歷史日 K 線與同業比較。</p>
-        </div>
-        <div class="stock-landing-side">
-          <b>常用範例</b>
-          <div class="stock-landing-samples">
-            ${samples.map(([code, name]) => `<button type="button" class="stock-landing-sample" data-stock-sample="${htmlEscape(code)}">${htmlEscape(code)}<span>${htmlEscape(name)}</span></button>`).join("")}
-          </div>
-        </div>
-      </section>
-      ${renderPageFunctionGuide("stock")}
-    </div>
-  `;
 }
 
 function renderWarrantLanding(strategyMode = false) {
@@ -9955,20 +8853,6 @@ function renderLinkedText(value) {
     return match;
   });
   return html + htmlEscape(text.slice(lastIndex));
-}
-
-function renderSupportPage() {
-  resultSlot.innerHTML = `
-    <div class="service-terms-dashboard fade-up">
-      <header class="service-terms-hero institutional-hero">
-        <div>
-          <span class="institutional-kicker">TWETQ · FREE</span>
-          <h1>本站改為永久免費，感謝支持</h1>
-          <p>${htmlEscape(FREE_SITE_NOTICE)}</p>
-        </div>
-      </header>
-    </div>
-  `;
 }
 
 function renderServiceTermsSection(section) {
@@ -10579,97 +9463,6 @@ function renderInstitutionalSectorRankingList(title, rows) {
   );
 }
 
-function renderInstitutionalMarketRankingSection(items, quotes, institutionalRows) {
-  const filtered = marketFilterItems(items, rankingState.market);
-  const instantRows = filtered
-    .map((stock) => ({ stock, quote: quotes?.get(`${stock.market}:${stock.code}`) || null }))
-    .filter((item) => item.quote && !isEtfItem(item.stock));
-  const institutionalRanked = buildInstitutionalRankingRows(filtered, quotes, institutionalRows);
-  const netBuy = institutionalRanked
-    .filter((item) => item.amount > 0)
-    .sort((a, b) => b.amount - a.amount)
-    .slice(0, 10);
-  const netSell = institutionalRanked
-    .filter((item) => item.amount < 0)
-    .sort((a, b) => a.amount - b.amount)
-    .slice(0, 10);
-  const sampleInstitutionalDate = institutionalRows?.find((row) => row?.date)?.date || "官方資料未提供";
-  const quoteDate = instantRows.map((item) => String(item.quote?.date || "")).filter(Boolean).sort().at(-1) || "官方資料未提供";
-  const institutionalIsOlder = /^\d/.test(sampleInstitutionalDate)
-    && sampleInstitutionalDate.replace(/\D/g, "") < quoteDate.replace(/\D/g, "");
-  const rankingCount = (market) => marketFilterItems(items, market)
-    .filter((stock) => !isEtfItem(stock) && quotes?.has(`${stock.market}:${stock.code}`)).length;
-  const marketButtons = [
-    ["all", "上市櫃", rankingCount("all")],
-    ["listed", "上市", rankingCount("listed")],
-    ["otc", "上櫃", rankingCount("otc")],
-  ].map(([key, label, count]) => `<button class="market-tab rank-market-tab ${rankingState.market === key ? "active" : ""}" type="button" data-rank-market="${key}">${label}<span>${Number(count).toLocaleString("zh-TW")}</span></button>`).join("");
-
-  return `
-    <section id="market-rankings" class="market-layer market-layer-browser institutional-section market-radar-section" tabindex="-1">
-      <header class="institutional-section-head">
-        <div><span class="institutional-kicker">DAILY FLOW</span><h2>三大法人排行</h2></div>
-        <p>${htmlEscape(quoteDate)} 收盤價；一般股票不含 ETF，法人買超與賣超排行各顯示前 10 檔。</p>
-      </header>
-      <div class="market-tabs">${marketButtons}</div>
-      <div class="market-summary">目前範圍：${marketScopeLabel(rankingState.market)}一般股票，不含 ETF，共 ${instantRows.length.toLocaleString("zh-TW")} 檔 · 法人資料日 ${htmlEscape(sampleInstitutionalDate)}${institutionalIsOlder ? "（資料日較行情早，非最新交易日）" : ""} · 台股紅漲綠跌 · 點股票可查看個股</div>
-      <div id="rank-institutional" class="market-ranking-parallel" tabindex="-1">${renderInstitutionalRankingList("買超排行 Top 10", netBuy, { limit: 10, columns: 1 })}${renderInstitutionalRankingList("賣超排行 Top 10", netSell, { limit: 10, columns: 1 })}</div>
-    </section>
-  `;
-}
-
-function renderMarketSectorRankingSection(items, quotes, institutionalRows) {
-  const filtered = marketFilterItems(items, marketState.market);
-  const institutionalRanked = buildInstitutionalRankingRows(filtered, quotes, institutionalRows);
-  const sectorRanked = buildInstitutionalSectorRankingRows(institutionalRanked);
-  const activeSector = rankingState.industry && sectorRanked.find((item) => item.name === rankingState.industry)
-    ? rankingState.industry
-    : "";
-  rankingState.industry = activeSector;
-  const sectorStocks = activeSector
-    ? institutionalRanked
-      .filter((item) => String(item?.stock?.industryName || "未分類").trim() === activeSector)
-      .sort((a, b) => b.amount - a.amount || a.stock.code.localeCompare(b.stock.code))
-    : [];
-  const sampleInstitutionalDate = institutionalRows?.find((row) => row?.date)?.date || "官方資料未提供";
-
-  return `
-    <section id="rank-sectors" class="market-layer market-layer-browser institutional-section market-radar-section" tabindex="-1">
-      <header class="institutional-section-head">
-        <div><span class="institutional-kicker">SECTOR FLOW</span><h2>類股淨買賣超排行</h2></div>
-        <p>依三大法人淨買賣超彙整類股方向；法人資料日 ${htmlEscape(sampleInstitutionalDate)}。</p>
-      </header>
-      <div class="market-summary">目前範圍：${marketScopeLabel(marketState.market)}一般股票，不含 ETF · 點類股可展開成分股淨買賣超排序</div>
-      <div class="market-ranking-grid market-ranking-grid-1">
-        ${renderInstitutionalSectorRankingList("類股淨買賣超排行", sectorRanked)}
-        ${activeSector
-          ? renderInstitutionalRankingList(`${activeSector}淨買賣超排序`, sectorStocks, { limit: null, scrollRows: 10, sortByNetAmount: true })
-          : `<article class="market-ranking-card market-ranking-card-expanded market-ranking-card-placeholder"><h3>類股淨買賣超明細</h3><div class="warrant-list-empty">點擊上方類股後顯示該類股個股淨買賣超排序</div></article>`}
-      </div>
-    </section>
-  `;
-}
-
-function renderInstitutionalMarketRankingUnavailable(warnings = []) {
-  const messages = [...new Set((warnings || []).map((message) => String(message || "").trim()).filter(Boolean))];
-  const detailList = messages.length > 1
-    ? `<ul>${messages.map((message) => `<li>${htmlEscape(message)}</li>`).join("")}</ul>`
-    : "";
-  return `
-    <section id="market-rankings" class="market-layer market-layer-browser institutional-section market-radar-section" tabindex="-1">
-      <header class="institutional-section-head">
-        <div><span class="institutional-kicker">DAILY FLOW</span><h2>三大法人排行</h2></div>
-        <p>市場排行需要另外整理全市場行情與法人日資料；這次載入暫時無法完整顯示。</p>
-      </header>
-      <div class="institutional-practical-note">
-        <strong>市場排行暫時無法整理</strong>
-        <p>${htmlEscape(messages[0] || "請稍後重新整理，再次讀取最近交易日的市場排行資料。")}</p>
-        ${detailList}
-      </div>
-    </section>
-  `;
-}
-
 function rerenderInstitutionalRadarFromCache() {
   if (!lastInstitutionalRadarData) return false;
   renderInstitutionalRadarPage(lastInstitutionalRadarData, lastInstitutionalMarketRankingContext);
@@ -10729,35 +9522,6 @@ function updateScreenIndustryOptions(items, selected = screenInputs.industry?.va
 function screenIndustryLabel(industry) {
   if (industry === SCREEN_EXCLUDE_ETF) return "排除 ETF";
   return industry || "全產業";
-}
-
-function buildSectorScreenContext(items, quotes, config) {
-  const filtered = marketFilterItems(items, config.market);
-  const sectors = calcSectorMoves(filtered, quotes)
-    .filter((sector) => sector.name && sector.name !== "ETF / 其他");
-  const totalTradeValue = sectors.reduce((sum, sector) => sum + (parseNum(sector.tradeValue) || 0), 0);
-  const sectorMap = new Map();
-  sectors.forEach((sector) => {
-    const share = totalTradeValue > 0 ? (parseNum(sector.tradeValue) || 0) / totalTradeValue : null;
-    sectorMap.set(sector.name, { ...sector, fundShare: share, moveRank: null, fundRank: null });
-  });
-  [...sectors]
-    .sort((a, b) => {
-      const av = Number.isFinite(a.avgPct) ? a.avgPct : -Infinity;
-      const bv = Number.isFinite(b.avgPct) ? b.avgPct : -Infinity;
-      return bv - av || b.tradeValue - a.tradeValue || a.name.localeCompare(b.name, "zh-Hant");
-    })
-    .forEach((sector, index) => {
-      const item = sectorMap.get(sector.name);
-      if (item) item.moveRank = index + 1;
-    });
-  [...sectors]
-    .sort((a, b) => (parseNum(b.tradeValue) || 0) - (parseNum(a.tradeValue) || 0) || a.name.localeCompare(b.name, "zh-Hant"))
-    .forEach((sector, index) => {
-      const item = sectorMap.get(sector.name);
-      if (item) item.fundRank = index + 1;
-    });
-  return { sectorMap, totalTradeValue };
 }
 
 function buildScreenRows(items, quotes, financialMap = new Map(), config = getScreenConfig()) {
@@ -10989,47 +9753,7 @@ function renderScreenBandQuickFilters(config, bandCounts) {
   `;
 }
 
-function renderScreenBandGuide() {
-  const ranges = [
-    ["低於基準 15% 以上", "現價低於基準值較多", "只表示價格與模型基準的距離，不代表低風險或適合買進。"],
-    ["低於基準 0-15%", "現價接近但低於基準值", "用來縮小觀察範圍，不是安全區或買進訊號。"],
-    ["高於基準 0-15%", "現價接近但高於基準值", "表示現價略高於模型基準，仍需搭配資料期間與公司狀況判讀。"],
-    ["高於基準 15-30%", "現價高於基準值一段距離", "只描述距離，不代表適合賣出。"],
-    ["高於基準 30-100%", "現價明顯高於基準值", "模型差距較大，應先確認財務資料與產業特性。"],
-    ["高於基準 100-900%", "現價為基準值 2 至 10 倍", "模型差距很大，不能直接當成投資結論。"],
-    ["超出模型可判讀範圍", "基準差大於 +900%", "不納入區間摘要，需人工確認資料與模型是否適用。"],
-  ];
-  return `
-    <details class="screen-band-guide">
-      <summary>價格區間怎麼看？</summary>
-      <div class="screen-band-guide-body" aria-label="價格基準值區間說明">
-        <div class="screen-band-guide-intro">
-          <b>選股功能說明</b>
-          <p>基準值依每股淨值與最近四季 ROE 計算；基準差是收盤價相對基準值的距離，區間股價是各分區的上下限，不是目標價或買賣建議。</p>
-        </div>
-        ${ranges.map(([title, range, note]) => `
-          <div>
-            <b>${htmlEscape(title)}</b>
-            <span>${htmlEscape(range)}</span>
-            <em>${htmlEscape(note)}</em>
-          </div>
-        `).join("")}
-      </div>
-    </details>
-  `;
-}
-
 const SCREEN_RESULT_LIMIT = 100;
-
-function renderScreenStarterExamples() {
-  return `
-    <div class="screen-starter-examples" aria-label="選股起始範例">
-      <span>不知道怎麼開始：</span>
-      <button type="button" data-screen-example="listed">只看上市</button>
-      <button type="button" data-screen-example="semiconductor">只看半導體</button>
-      <button type="button" data-screen-example="near-base">接近基準值</button>
-    </div>`;
-}
 
 function renderTechnicalScreenPage(items, quotes = new Map(), financialMap = new Map()) {
   lastScreenSnapshot = { items, quotes, financialMap };
@@ -11394,11 +10118,6 @@ function institutionalSigned(value, digits = 1, suffix = "") {
   return `${sign}${n.toLocaleString("zh-TW", { minimumFractionDigits: digits, maximumFractionDigits: digits })}${suffix}`;
 }
 
-function institutionalAmount(value) {
-  const n = parseNum(value);
-  return Number.isFinite(n) ? institutionalSigned(n / 1e8, 1, " 億") : "—";
-}
-
 function institutionalLots(value) {
   const n = parseNum(value);
   if (!Number.isFinite(n)) return "—";
@@ -11422,91 +10141,6 @@ function renderInstitutionalSummaryCard(label, value, note, tone = "flat", key =
   `;
 }
 
-function renderInstitutionalRankingCard(title, rows, direction) {
-  const rankingRows = rows || [];
-  const body = rankingRows.map((row, index) => {
-    const streak = row.streak?.days > 0
-      ? `<span class="institutional-streak ${htmlEscape(row.streak.direction)}">連${row.streak.direction === "buy" ? "買" : "賣"} ${intText(row.streak.days)} 日</span>`
-      : '<span class="institutional-streak flat">—</span>';
-    const tone = institutionalTone(row.changePct);
-    return `
-      <tr>
-        <td class="institutional-rank-number">${index + 1}</td>
-        <td class="institutional-stock-cell"><a href="/stock/${encodeURIComponent(row.code)}"><b>${htmlEscape(row.name)}</b><span>${htmlEscape(row.code)}</span></a></td>
-        <td class="${direction === "buy" ? "up" : "down"}" data-label="買賣超"><strong>${institutionalLots(row.netShares)}</strong></td>
-        <td data-label="收盤">${renderMarketQuoteCell(row.close, 2)}</td>
-        <td class="${tone}" data-label="漲跌幅">${institutionalSigned(row.changePct, 2, "%")}</td>
-        <td data-label="連續">${streak}</td>
-      </tr>
-    `;
-  }).join("");
-  const mobileBody = rankingRows.map((row, index) => {
-    const streak = row.streak?.days > 0
-      ? `<span class="institutional-streak ${htmlEscape(row.streak.direction)}">連${row.streak.direction === "buy" ? "買" : "賣"} ${intText(row.streak.days)} 日</span>`
-      : '<span class="institutional-streak flat">—</span>';
-    const tone = institutionalTone(row.changePct);
-    return `
-      <li class="institutional-mobile-rank-item">
-        <span class="institutional-mobile-rank-number" aria-label="第 ${index + 1} 名">${index + 1}</span>
-        <a class="institutional-mobile-stock" href="/stock/${encodeURIComponent(row.code)}"><b>${htmlEscape(row.name)}</b><span>${htmlEscape(row.code)}</span></a>
-        <strong class="institutional-mobile-net ${direction === "buy" ? "up" : "down"}">${institutionalLots(row.netShares)}</strong>
-        <dl class="institutional-mobile-details">
-          <div><dt>收盤</dt><dd>${renderMarketQuoteCell(row.close, 2)}</dd></div>
-          <div><dt>漲跌幅</dt><dd class="${tone}">${institutionalSigned(row.changePct, 2, "%")}</dd></div>
-          <div><dt>連續</dt><dd>${streak}</dd></div>
-        </dl>
-      </li>
-    `;
-  }).join("");
-  return `
-    <article class="institutional-ranking-card">
-      <header><span class="institutional-direction-dot ${direction}"></span><h3>${htmlEscape(title)}</h3></header>
-      <div class="institutional-table-wrap">
-        <table>
-          <thead><tr><th>名次</th><th>股票</th><th>買賣超</th><th>收盤</th><th>漲跌幅</th><th>連續</th></tr></thead>
-          <tbody>${body || '<tr><td colspan="6" class="institutional-empty">此來源目前沒有可排序資料</td></tr>'}</tbody>
-        </table>
-      </div>
-      <ol class="institutional-mobile-ranking-list" aria-label="${htmlEscape(title)}">
-        ${mobileBody || '<li class="institutional-empty">此來源目前沒有可排序資料</li>'}
-      </ol>
-    </article>
-  `;
-}
-
-function renderInstitutionalMarketGroup(label, marketData, date) {
-  return `
-    <section class="institutional-market-group" aria-label="${htmlEscape(label)}排行">
-      <p class="institutional-market-date"><strong>${htmlEscape(label)}</strong><span>資料日 ${htmlEscape(date || "—")}</span></p>
-      <div class="institutional-ranking-grid">
-        ${renderInstitutionalRankingCard(`${label}買超 Top 10`, marketData?.buy, "buy")}
-        ${renderInstitutionalRankingCard(`${label}賣超 Top 10`, marketData?.sell, "sell")}
-      </div>
-    </section>
-  `;
-}
-
-function renderInstitutionalRankingSection(title, subtitle, data, id, dates = {}) {
-  return `
-    <section id="${id}" class="institutional-section" tabindex="-1">
-      <header class="institutional-section-head">
-        <div><span class="institutional-kicker">DAILY FLOW</span><h2>${htmlEscape(title)}</h2></div>
-        <p>${htmlEscape(subtitle)}</p>
-      </header>
-      ${renderInstitutionalMarketGroup("上市", data?.listed, dates.listed)}
-      ${renderInstitutionalMarketGroup("上櫃", data?.otc, dates.otc)}
-    </section>
-  `;
-}
-
-function renderInstitutionalTableDisclosure(label, content, open = false) {
-  return `
-    <details class="institutional-table-disclosure" ${open ? "open" : ""}>
-      <summary>${htmlEscape(label)}</summary>
-      ${content}
-    </details>`;
-}
-
 function compactInstitutionalRows(rows = [], direction = "buy") {
   return [...rows]
     .filter((row) => Number.isFinite(parseNum(row?.netShares)))
@@ -11523,20 +10157,6 @@ function renderInstitutionalCanvasTable(rows = [], direction = "buy") {
       <td>${renderMarketQuoteCell(row.close, 2)}</td>
     </tr>`).join("");
   return `<div class="institutional-canvas-table"><table><thead><tr><th>名次</th><th>個股</th><th>買賣超</th><th>收盤</th></tr></thead><tbody>${body || '<tr><td colspan="4" class="institutional-empty">目前沒有可排序資料</td></tr>'}</tbody></table></div>`;
-}
-
-function renderInstitutionalCanvasRankCard(id, title, buyRows = [], sellRows = []) {
-  return `<article class="institutional-canvas-rank-card">
-    <h2>${htmlEscape(title)}</h2>
-    <ul class="nav nav-tabs" role="tablist">
-      <li class="nav-item" role="presentation"><button class="nav-link active" id="${id}-buy-tab" data-bs-toggle="tab" data-bs-target="#${id}-buy" type="button" role="tab" aria-controls="${id}-buy" aria-selected="true">買超排行</button></li>
-      <li class="nav-item" role="presentation"><button class="nav-link" id="${id}-sell-tab" data-bs-toggle="tab" data-bs-target="#${id}-sell" type="button" role="tab" aria-controls="${id}-sell" aria-selected="false">賣超排行</button></li>
-    </ul>
-    <div class="tab-content">
-      <div class="tab-pane show active" id="${id}-buy" role="tabpanel" aria-labelledby="${id}-buy-tab" tabindex="0">${renderInstitutionalCanvasTable(buyRows, "buy")}</div>
-      <div class="tab-pane" id="${id}-sell" role="tabpanel" aria-labelledby="${id}-sell-tab" tabindex="0">${renderInstitutionalCanvasTable(sellRows, "sell")}</div>
-    </div>
-  </article>`;
 }
 
 function institutionalCanvasNumber(value, digits = 0) {
