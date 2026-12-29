@@ -3213,6 +3213,10 @@ var PODCAST_PRIMARY_SITE = "https://stockhomes.org";
 var PODCAST_PRIMARY_REPORTS_URL = `${PODCAST_PRIMARY_SITE}/reports.json`;
 var PODCAST_BACKUP_SITE = "https://whatmkreallysaid.com";
 var PODCAST_BACKUP_EPISODES_URL = `${PODCAST_BACKUP_SITE}/episodes.json`;
+var PODCAST_VOCUS_API = "https://api.vocus.cc";
+var PODCAST_VOCUS_SITE = "https://vocus.cc";
+var PODCAST_VOCUS_ROOM_ID = "6908c04d5ed52e53fa5821e4";
+var PODCAST_VOCUS_ARTICLES_URL = `${PODCAST_VOCUS_API}/api/v2/site/rooms/${PODCAST_VOCUS_ROOM_ID}/contents`;
 var PODCAST_REPORTS_URL = PODCAST_PRIMARY_REPORTS_URL;
 var PODCAST_CACHE_KEY = "latest-mk-analysis-v2";
 var PODCAST_EPISODES_CACHE_KEY = "episodes-v1";
@@ -4003,6 +4007,96 @@ async function fetchPodcastBackupBody(filename) {
     return response.text();
 }
 __name(fetchPodcastBackupBody, "fetchPodcastBackupBody");
+function podcastVocusEpisodeNumber(item = {}) {
+    const article = item.article || {};
+    const text = `${article.title || ""} ${item.title || ""}`;
+    const match = text.match(/EP\s*0*(\d+)/i) || text.match(/ep0*(\d+)/i);
+    return match ? Number(match[1]) : null;
+}
+__name(podcastVocusEpisodeNumber, "podcastVocusEpisodeNumber");
+function stripVocusHtml(html = "") {
+    return String(html || "")
+        .replace(/<[^>]+>/g, " ")
+        .replace(/&quot;/g, '"')
+        .replace(/&#x27;/g, "'")
+        .replace(/&lt;/g, "<")
+        .replace(/&gt;/g, ">")
+        .replace(/&amp;/g, "&")
+        .replace(/\s+/g, " ")
+        .trim();
+}
+__name(stripVocusHtml, "stripVocusHtml");
+async function fetchPodcastVocusArticles() {
+    const response = await fetch(`${PODCAST_VOCUS_ARTICLES_URL}?num=2000&order=desc&page=1&sort=publishAt`, {
+        headers: { "user-agent": "Mozilla/5.0", "accept": "application/json" },
+    });
+    if (!response.ok)
+        throw new Error(`Vocus HTTP ${response.status}`);
+    try {
+        const data = await response.json();
+        return Array.isArray(data?.contents) ? data.contents : [];
+    }
+    catch (_) {
+        throw new Error("Vocus JSON parse failed");
+    }
+}
+__name(fetchPodcastVocusArticles, "fetchPodcastVocusArticles");
+function extractVocusBodyFromHtml(html = "") {
+    const match = String(html || "").match(/<script[^>]+id="__NEXT_DATA__"[^>]*>([\s\S]*?)<\/script>/);
+    if (!match)
+        return "";
+    try {
+        const data = JSON.parse(match[1]);
+        const content = data?.props?.pageProps?.parsedArticle?.content || "";
+        return stripVocusHtml(content);
+    }
+    catch (_) {
+        return "";
+    }
+}
+__name(extractVocusBodyFromHtml, "extractVocusBodyFromHtml");
+async function fetchPodcastVocusBody(articleId) {
+    const safeId = encodeURIComponent(String(articleId || "").trim());
+    if (!safeId)
+        return "";
+    const response = await fetch(`${PODCAST_VOCUS_SITE}/article/${safeId}`, {
+        headers: { "user-agent": "Mozilla/5.0", "accept": "text/html,*/*" },
+    });
+    if (!response.ok)
+        throw new Error(`Vocus article HTTP ${response.status}`);
+    return extractVocusBodyFromHtml(await response.text());
+}
+__name(fetchPodcastVocusBody, "fetchPodcastVocusBody");
+function normalizeVocusEpisode(item = {}, bodyText = "") {
+    const article = item.article || {};
+    const ep = podcastVocusEpisodeNumber(item);
+    const titleCore = String(article.title || item.title || "").trim();
+    const date = toISODate(item.publishAt || article.lastPublishAt || "");
+    const body = String(bodyText || article.abstract || "").trim();
+    return {
+        title: titleCore || (ep ? `股癌 EP${ep}｜逐字稿` : "股癌逐字稿"),
+        category: "mk",
+        date,
+        dateText: date,
+        tags: ["股癌", "逐字稿", "transcript"],
+        keywords: [],
+        aliases: [],
+        hackmd_url: "",
+        sourcePath: `article/${item._id || ""}`,
+        url: `article/${item._id || ""}`,
+        reportUrl: `${PODCAST_VOCUS_SITE}/article/${item._id || ""}`,
+        excerpt: String(article.abstract || "").trim(),
+        bodyText: body,
+        number: ep,
+        filename: "",
+        description: String(article.abstract || "").trim(),
+        display_title: titleCore,
+        summary: String(article.abstract || "").trim(),
+        sourceSite: "vocus",
+        vocusId: item._id || "",
+    };
+}
+__name(normalizeVocusEpisode, "normalizeVocusEpisode");
 function podcastReportUrl(item = {}) {
     const reportUrl = String(item.reportUrl || item.url || "").trim();
     if (!reportUrl)
@@ -4070,6 +4164,19 @@ __name(fetchBackupPodcastReportByEpisode, "fetchBackupPodcastReportByEpisode");
 async function fillPodcastBodyFromAlternateSource(report = {}, reportHtml = "") {
     if (!report || podcastBodyLength(report) > 0)
         return report;
+    if (report.sourceSite === "vocus") {
+        const vocusBody = extractVocusBodyFromHtml(reportHtml);
+        if (vocusBody) {
+            return {
+                ...report,
+                bodyText: vocusBody,
+                excerpt: report.excerpt || "",
+                bodyFallbackSource: "Vocus",
+                bodyFallbackUrl: podcastReportUrl(report),
+                bodyFallbackPath: report.sourcePath || ""
+            };
+        }
+    }
     const backup = await fetchBackupPodcastReportByEpisode(podcastEpisodeNumber(report));
     if (backup && podcastBodyLength(backup) > 0) {
         return {
@@ -4091,29 +4198,24 @@ async function fillPodcastBodyFromAlternateSource(report = {}, reportHtml = "") 
     } : report;
 }
 __name(fillPodcastBodyFromAlternateSource, "fillPodcastBodyFromAlternateSource");
-async function mergePodcastSources(primaryReports = []) {
-    const primary = Array.isArray(primaryReports) ? primaryReports.slice() : [];
-    const primaryMaxEpisode = primary.reduce((max, item) => Math.max(max, Number(podcastEpisodeNumber(item)) || 0), 0);
-    let backupEpisodes = [];
-    try {
-        backupEpisodes = await fetchPodcastEpisodesFromBackup();
-    }
-    catch (_) {
-        return primary;
-    }
-    const newer = (Array.isArray(backupEpisodes) ? backupEpisodes : []).filter((item) => Number(item?.number) > primaryMaxEpisode).sort((a, b) => Number(a?.number || 0) - Number(b?.number || 0));
-    if (!newer.length)
-        return primary;
-    const normalized = await mapLimit(newer, 4, async (item) => {
-        try {
-            const bodyText = await fetchPodcastBackupBody(item.filename);
-            return normalizeBackupEpisode(item, bodyText);
-        }
-        catch (_) {
-            return normalizeBackupEpisode(item, "");
-        }
-    });
-    return [...primary, ...normalized.filter(Boolean)].sort((a, b) => {
+async function mergePodcastSources() {
+    const [primaryList, backupList, vocusList] = await Promise.all([
+        fetchPodcastReportsFromSource().catch(() => []),
+        fetchPodcastEpisodesFromBackup().catch(() => []),
+        fetchPodcastVocusArticles().catch(() => []),
+    ]);
+    const byEpisode = new Map();
+    const put = (ep, item) => {
+        if (Number.isFinite(ep) && ep > 0 && item)
+            byEpisode.set(ep, item);
+    };
+    for (const item of (Array.isArray(primaryList) ? primaryList : []))
+        put(podcastEpisodeNumber(item), item);
+    for (const item of (Array.isArray(backupList) ? backupList : []))
+        put(Number(item?.number), normalizeBackupEpisode(item, ""));
+    for (const item of (Array.isArray(vocusList) ? vocusList : []))
+        put(podcastVocusEpisodeNumber(item), normalizeVocusEpisode(item, ""));
+    return [...byEpisode.values()].sort((a, b) => {
         const episodeDiff = (Number(podcastEpisodeNumber(b)) || 0) - (Number(podcastEpisodeNumber(a)) || 0);
         if (episodeDiff)
             return episodeDiff;
@@ -4125,7 +4227,7 @@ async function fetchPodcastReportsWithInFlight() {
     const key = "reports";
     if (podcastReportsInFlight.has(key))
         return podcastReportsInFlight.get(key);
-    const requestPromise = (async () => mergePodcastSources(await fetchPodcastReportsFromSource()))().finally(() => {
+    const requestPromise = (async () => mergePodcastSources())().finally(() => {
         if (podcastReportsInFlight.get(key) === requestPromise)
             podcastReportsInFlight.delete(key);
     });

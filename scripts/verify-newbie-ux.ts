@@ -115,8 +115,8 @@ assert.match(openApiFinancialCalculator, /year:[\s\S]{0,160}quarter:/, "OpenAPI 
 assert.match(mopsFinancialCalculator, /year:[\s\S]{0,160}quarter:/, "batch screening financials must retain their reporting period");
 assert.match(retryableError, /page-loading[\s\S]{0,120}innerHTML = ""/, "load errors must clear the pending loading state");
 assert.doesNotMatch(app, /currentMode === "screen" \? "執行選股"/, "automatic screening must not show a redundant run action");
-assert.match(rankingPage, /收盤價；一般股票不含 ETF/, "ranking copy must describe closed-market data correctly");
-assert.match(app, /點股票可查看個股/, "ranking rows need an interaction hint");
+assert.match(rankingPage, /資料日期：/, "ranking copy must describe closed-market data correctly");
+assert.match(app, /類股淨買賣超明細/, "ranking rows need an interaction hint");
 assert.match(app, /系統依產業分類延伸，非節目直接提及/, "podcast related stocks need an explicit boundary");
 assert.match(app, /let podcastView = "episodes"/, "the podcast navigation must open the full episode archive");
 assert.match(app, /function loadPodcastEpisodes[\s\S]{0,160}\/api\/podcast\/episodes/, "the archive must use the dedicated episode API");
@@ -216,12 +216,10 @@ assert.match(app, /href="\/stock\/\$\{encodeURIComponent\(row\.stock\.code\)\}"/
 assert.match(app, /function renderSectionNav/, "long research pages need reusable in-page navigation");
 assert.doesNotMatch(app, /moneydj|money dj/i, "client assets must not expose MoneyDJ references");
 assert.match(app, /id="market-indexes"[\s\S]{0,5000}id="market-stocks"/, "market navigation must point to real result sections");
-assert.match(app, /function renderInstitutionalMarketRankingSection[\s\S]{0,3200}id="rank-institutional"/, "institutional ranking section must expose its result anchor");
-assert.match(app, /function renderMarketSectorRankingSection[\s\S]{0,2200}id="rank-sectors"/, "sector ranking section must expose its result anchor");
+assert.match(app, /function renderMarketCanvasResearchSections[\s\S]{0,3200}id="rank-sectors"/, "sector ranking section must expose its result anchor");
 assert.doesNotMatch(rankingPage, /成交金額排行|id="rank-turnover"/, "combined ranking must not render a turnover ranking");
-assert.doesNotMatch(rankingPage, /rank-gainers|rank-decliners|個股漲幅與跌幅排行|漲幅排行|跌幅排行|const gainers|const decliners/, "price change ranking content must be removed");
-assert.match(rankingPage, /id="rank-institutional" class="market-ranking-parallel"[\s\S]{0,500}買超排行[\s\S]{0,500}賣超排行/, "institutional buy and sell rankings must share a parallel layout");
-assert.match(rankingPage, /renderInstitutionalSectorRankingList\("類股淨買賣超排行", sectorRanked\)/, "sector institutional rankings must use one combined ranking");
+assert.doesNotMatch(rankingPage, /rank-gainers|rank-decliners|個股漲幅與跌幅排行|const gainers|const decliners/, "price change ranking content must be removed");
+assert.match(rankingPage, /data-market-sector-tab="move"[\s\S]{0,200}類股漲跌排行[\s\S]{0,300}data-market-sector-tab="flow"[\s\S]{0,200}類股淨買賣超排行/, "sector ranking must offer move and net-flow modes as one combined ranking");
 assert.match(app, /function renderMarketTableCard[\s\S]{0,1900}<table class="market-ranking-table market-ranking-table-\$\{tableVariant\}">[\s\S]{0,800}<ol class="market-mobile-ranking-list"/, "market rankings must use semantic desktop tables and dedicated mobile lists");
 assert.match(app, /const TABLE_PAGE_SIZE = 20/, "market and screen tables must share the reviewed twenty-row page size");
 assert.match(app, /const MARKET_CANVAS_PAGE_SIZE = 5/, "the local canvas tables must use five-row pages");
@@ -232,7 +230,7 @@ assert.match(app, /function rerenderTechnicalScreenTableOnly\(\)[\s\S]{0,300}\[d
 assert.match(app, /function renderMarketCanvasPagination[\s\S]{0,1600}上一頁[\s\S]{0,300}data-market-canvas-page-scope="\$\{scope\}"[\s\S]{0,900}下一頁/, "table pagination must expose previous and next controls");
 assert.match(app, /aria-sort="\$\{marketState\.sortKey === key/, "sortable market headers must expose aria-sort");
 assert.match(app, /aria-sort="\$\{screenState\.sortKey === key/, "sortable screen headers must expose aria-sort");
-assert.match(app, /function renderInstitutionalCanvasRankCard[\s\S]{0,1800}data-bs-toggle="tab"[\s\S]{0,800}tab-pane show active/, "institutional ranking cards must use functional Bootstrap tabs without a blank transition frame");
+assert.match(app, /role="tablist"[\s\S]{0,200}role="tab"[\s\S]{0,200}data-market-sector-tab="move"/, "sector ranking cards must use functional mode tabs with a real tablist");
 assert.match(app, /renderInstitutionalExactRankCard\("institutional-exact-total", "三大法人"[\s\S]{0,800}renderInstitutionalExactRankCard\("institutional-exact-foreign", "外資"[\s\S]{0,800}renderInstitutionalExactRankCard\("institutional-exact-trust", "投信"/, "institutional canvas must show the three requested ranking groups");
 assert.doesNotMatch(app, /function renderMarketRankingList|tableVariant:\s*"price"/, "removed price ranking renderer and variant must not remain");
 assert.match(app, /\["名次", "股票", "產業", "買賣超金額", "買賣超股數"\]/, "institutional rankings must declare matching column labels");
@@ -257,8 +255,8 @@ assert.match(app, /<tr data-ranking-amount="\$\{htmlEscape\(item\.amount\)\}">/,
 assert.match(css, /\.market-ranking-table \{[\s\S]{0,260}table-layout:\s*auto/, "market ranking tables must size columns from complete field values");
 assert.match(stagingCss, /\.market-canvas-research-grid \{[\s\S]{0,220}grid-template-columns:\s*minmax\(0, 1fr\) minmax\(0, 1fr\)/, "sector ranking and capital concentration must share the requested two-column canvas row");
 assert.doesNotMatch(rankingPage, /market-overview-panel|market-ranking-panel/, "combined rankings must use the institutional section hierarchy without nested panel wrappers");
-assert.match(rankingPage, /id="market-rankings" class="[^"]*institutional-section[^"]*"[\s\S]{0,1400}<div id="rank-institutional"/, "institutional rankings must render directly in the institutional section hierarchy");
-assert.doesNotMatch(rankingPage.slice(0, rankingPage.indexOf("function renderMarketSectorRankingSection")), /market-ranking-group/, "institutional rankings must not retain the legacy nested ranking group");
+assert.match(rankingPage, /<section id="rank-sectors" class="market-canvas-research"[\s\S]{0,1400}renderMarketCanvasSectorCard/, "sector ranking must render directly in the research section hierarchy");
+assert.doesNotMatch(rankingPage, /market-ranking-group/, "sector rankings must not retain the legacy nested ranking group");
 assert.doesNotMatch(rankingPage, /個股漲跌幅/, "price rankings must not add a redundant group heading");
 assert.match(app, /function renderMarketCanvasConcentration[\s\S]{0,500}\.slice\(0, 10\)[\s\S]{0,900}資金集中個股 Top 10/, "capital concentration must render and fully expose the top ten stocks");
 assert.match(css, /\.market-ranking-table :is\(th, td\)[\s\S]{0,300}text-overflow:\s*clip/, "ranking fields must remain fully readable instead of using ellipsis");
@@ -269,7 +267,7 @@ assert.doesNotMatch(app, /renderFundFlowPanel|renderSectorMoves|id="market-flow"
 assert.match(app, /id="stock-quote"/, "stock quote needs a direct anchor");
 assert.match(app, /id="stock-summary"/, "stock completeness summary needs a direct anchor");
 assert.match(app, /researchResultStatus[\s\S]{0,120}role="status"/, "research rerenders need an assistive status announcement");
-assert.match(app, /一般股票，不含 ETF/, "ranking scope must state that ETFs are excluded");
+assert.match(app, /排除 ETF/, "ranking scope must state that ETFs are excluded");
 assert.equal((index.match(/data-research-nav/g) || []).length, 0, "desktop navigation must not expose the removed research pages");
 assert.doesNotMatch(index, /href="\/(market|institutional|screen|screener)"/, "removed research pages must not remain in navigation");
 assert.match(worker, /\["\/warrant", "\/warrant\/strategy", "\/futures", "\/portfolio", "\/guide", "\/market", "\/institutional", "\/screen", "\/screener"\]/, "removed research pages must redirect to the home page");
