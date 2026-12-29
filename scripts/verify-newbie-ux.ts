@@ -28,7 +28,7 @@ const rankingPage = app.slice(app.indexOf("function renderInstitutionalRankingLi
 const institutionalRankingLoader = app.slice(app.indexOf("async function loadInstitutionalRankingRows"), app.indexOf("async function fetchMarginBalance"));
 const openApiFinancialCalculator = app.slice(app.indexOf("function calcFinancialFromOpenApiRows"), app.indexOf("function calcFinancialFromMopsBatchItem"));
 const mopsFinancialCalculator = app.slice(app.indexOf("function calcFinancialFromMopsBatchItem"), app.indexOf("async function loadMopsBatchFinancialMap"));
-const colorMarker = "/* 2026-07-16 unified TWETQ color system */";
+const colorMarker = "/* Unified lofi design system — single canonical palette */";
 const colorLayer = css.slice(css.lastIndexOf(colorMarker));
 const seoStyles = worker.slice(worker.indexOf("function buildSeoStyles"), worker.indexOf("__name(buildSeoStyles"));
 const seoHead = worker.slice(worker.indexOf("function buildSeoHead"), worker.indexOf("__name(buildSeoHead"));
@@ -278,8 +278,8 @@ assert.match(app, /找到 \$\{filteredCount\.toLocaleString\("zh-TW"\)\} 集，�
 assert.match(app, /名稱資料缺漏/, "podcast related stocks must expose missing names");
 assert.match(app, /在外部音訊服務播放（離開本站）/, "MP3 links must describe their destination");
 assert.match(workerText, /在外部音訊服務播放（離開本站）/, "direct podcast MP3 links must describe their destination");
-assert.match(worker, /tokens\.css\?v=20260726-mobile-style-v1/, "direct pages must load the current design tokens");
-assert.match(worker, /lofi\.css\?v=20261118-nav-v1/, "direct pages must load the shared site stylesheet");
+assert.match(worker, /tokens\.css\?v=20261229-palette-v1/, "direct pages must load the current design tokens");
+assert.match(worker, /lofi\.css\?v=20261229-palette-v1/, "direct pages must load the shared site stylesheet");
 assert.match(worker, /data-twetq-inline="tokens"[\s\S]{0,600}data-twetq-inline="site"/, "SPA pages must inline their critical styles");
 assert.match(worker, /data-twetq-inline="shell"[\s\S]{0,600}data-twetq-inline="app"/, "SPA pages must inline their critical scripts");
 assert.match(worker, /<header class="app-header">[\s\S]{0,1800}data-research-nav|<header class="app-header">/, "direct pages must reuse the shared header shell");
@@ -325,26 +325,26 @@ assert.match(layoutLayer, /body\[data-mode="stock"\] #resultSlot \.terminal-quot
 
 assert.ok(colorLayer.startsWith(colorMarker), "the canonical color layer must remain the final CSS authority");
 for (const [token, value] of [
-  ["editorial-bg", "#f1f0eb"],
-  ["editorial-paper", "#fffefa"],
-  ["editorial-ink", "#182735"],
-  ["editorial-muted", "#59666f"],
-  ["editorial-border", "#7e8987"],
-  ["editorial-nav", "#20313d"],
-  ["editorial-accent", "#2f716e"],
-  ["editorial-focus", "#b56f2d"],
-  ["editorial-up", "#b43a3a"],
-  ["editorial-down", "#247148"],
+  ["ui-bg", "#f5f1e9"],
+  ["ui-text", "#263244"],
+  ["ui-muted", "#617087"],
+  ["ui-faint", "#8d98a8"],
+  ["ui-blue", "#557da7"],
+  ["ui-sage", "#6d927d"],
+  ["ui-green", "#73977c"],
+  ["ui-clay", "#bc8266"],
+  ["ui-violet", "#817aaa"],
+  ["ui-red", "#c9564a"],
 ]) {
   assert.match(colorLayer, new RegExp(`--${token}:\\s*${value}`, "i"), `${token} must use the approved palette`);
 }
 assert.match(colorLayer, /body\[data-mode\][\s\S]{0,180}body\[data-mode\] \.app/, "every application route needs the shared canvas");
 assert.doesNotMatch(colorLayer, /#2962ff\b|var\(\s*--blue\s*\)/i, "the canonical layer must not fall back to the legacy blue theme");
-assert.match(seoStyles, /--accent:\s*#2f716e/i, "direct SEO pages must use the same primary color");
+assert.match(seoStyles, /--accent:\s*#557da7/i, "direct SEO pages must use the same primary color");
 assert.doesNotMatch(seoStyles, /#b8954f|#ddb26b|#3e6eb1/i, "direct SEO pages must not retain the beige and blue legacy palette");
 assert.equal((seoHead.match(/name="theme-color"/g) || []).length, 1, "runtime SEO needs one browser theme color");
-assert.match(seoHead, /name="theme-color" content="#20313d"/, "the browser chrome must match the navy navigation");
-assert.match(manifest, /"background_color": "#f1f0eb"[\s\S]{0,80}"theme_color": "#20313d"/, "the installable app must share the website palette");
+assert.match(seoHead, /name="theme-color" content="#263244"/, "the browser chrome must match the navigation ink");
+assert.match(manifest, /"background_color": "#f5f1e9"[\s\S]{0,80}"theme_color": "#263244"/, "the installable app must share the website palette");
 
 assert.ok(layoutLayer.startsWith(layoutMarker), "the proportional layout layer must remain the final CSS authority");
 assert.match(layoutLayer, /--page-gutter:\s*clamp\(/, "page gutters must scale with the viewport");
@@ -362,8 +362,8 @@ assert.match(layoutLayer, /body\[data-mode="stock"\] #resultSlot \.financial-met
 assert.match(layoutLayer, /body\[data-mode="help"\] #resultSlot \.help-section-grid[\s\S]{0,180}min\(100%,\s*28rem\)/, "help cards must avoid an unused third track");
 assert.match(layoutLayer, /#resultSlot \.metric-card \.metric-tag[\s\S]{0,220}color:\s*var\(--editorial-accent\) !important/, "metric tags must retain readable unified contrast");
 assert.match(index, /<body data-mode="home">/, "the homepage design layer must not depend on JavaScript startup");
-assert.match(index, /tokens\.css\?v=20260726-mobile-style-v1/, "mobile clients need a fresh design-token cache key");
-assert.match(index, /lofi\.css\?v=20261118-nav-v1/, "mobile clients need a fresh stylesheet cache key");
+assert.match(index, /tokens\.css\?v=20261229-palette-v1/, "mobile clients need a fresh design-token cache key");
+assert.match(index, /lofi\.css\?v=20261229-palette-v1/, "mobile clients need a fresh stylesheet cache key");
 assert.match(index, /app\.js\?v=20261118-nav-v1/, "mobile clients need a fresh application script cache key");
 assert.ok(podcastLayoutLayer.startsWith(podcastLayoutMarker), "the Podcast layout bridge must stay explicit");
 assert.match(podcastLayoutLayer, /home-dashboard\.home-podcast-dashboard[\s\S]{0,160}grid-template-columns:\s*minmax\(0,\s*1fr\)/, "the previous skin must not restore the removed home sidebar gap");

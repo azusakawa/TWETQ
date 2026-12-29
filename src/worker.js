@@ -1122,7 +1122,7 @@ function buildSeoHead(request, options = {}) {
     <meta name="twitter:title" content="${escapeHtml(titleText)}" />
     <meta name="twitter:description" content="${escapeHtml(description)}" />
     <meta name="twitter:image" content="${escapeHtml(ogImage)}" />
-    <meta name="theme-color" content="#20313d" />
+    <meta name="theme-color" content="#263244" />
     <link rel="alternate" hreflang="zh-TW" href="${escapeHtml(canonical)}" />
     ${extraMeta}
     ${jsonLdMarkup}
@@ -1179,29 +1179,29 @@ function buildSeoStyles() {
     return `
     :root {
       color-scheme: light;
-      --bg: #f1f0eb;
-      --panel: #fffefa;
-      --line: #d9d8d0;
-      --border: #7e8987;
-      --text: #182735;
-      --muted: #59666f;
-      --up: #b43a3a;
-      --down: #247148;
-      --accent: #2f716e;
-      --accent-hover: #276a66;
-      --accent-soft: #dbe9e4;
-      --nav: #20313d;
-      --focus: #b56f2d;
-      --chip: #dbe9e4;
-      --shadow: 0 14px 40px rgba(24, 39, 53, 0.08);
+      --bg: #f5f1e9;
+      --panel: #fffaf0;
+      --line: #d8cfc0;
+      --border: #c9bda9;
+      --text: #263244;
+      --muted: #617087;
+      --up: #c9564a;
+      --down: #4c8a68;
+      --accent: #557da7;
+      --accent-hover: #46688c;
+      --accent-soft: #efe5d4;
+      --nav: #263244;
+      --focus: #bc8266;
+      --chip: #efe5d4;
+      --shadow: 0 16px 34px rgba(74, 63, 48, 0.10);
     }
     * { box-sizing: border-box; }
     body {
       margin: 0;
       font-family: "Segoe UI", "Noto Sans TC", sans-serif;
       background:
-        linear-gradient(rgba(32, 49, 61, 0.06) 1px, transparent 1px),
-        linear-gradient(90deg, rgba(32, 49, 61, 0.06) 1px, transparent 1px),
+        linear-gradient(rgba(38, 50, 68, 0.06) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(38, 50, 68, 0.06) 1px, transparent 1px),
         var(--bg);
       background-size: 40px 40px, 40px 40px, auto;
       color: var(--text);
@@ -1846,8 +1846,8 @@ function renderSeoLayout(request, options = {}) {
         noindex: shouldNoindex,
         scriptNonce
     })}
-    <link rel="stylesheet" href="/tokens.css?v=20260726-mobile-style-v1" />
-    <link rel="stylesheet" href="/lofi.css?v=20261118-nav-v1" />
+    <link rel="stylesheet" href="/tokens.css?v=20261229-palette-v1" />
+    <link rel="stylesheet" href="/lofi.css?v=20261229-palette-v1" />
     <link id="bootstrapCoreStyles" rel="stylesheet" href="/vendor/bootstrap-twetq.min.css?v=20260819-bootstrap-production-v1" media="not all" />
     <script src="/bootstrap-loader.js?v=20261118-nav-v1"></script>
     <style>${buildSeoStyles()}</style>
