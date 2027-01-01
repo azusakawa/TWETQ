@@ -1903,7 +1903,7 @@ function renderSeoLayout(request, options = {}) {
         <nav class="footer-links d-flex flex-wrap gap-2 gap-md-3" aria-label="\u9801\u5C3E\u5C0E\u89BD">
           <a href="/privacy" data-mode-link="privacy">\u96B1\u79C1\u6B0A\u653F\u7B56</a><a href="/service" data-mode-link="service">\u670D\u52D9\u689D\u6B3E</a><a href="/disclaimer" data-mode-link="disclaimer">\u514D\u8CAC\u8072\u660E</a>
         </nav>
-        <span class="footer-legal flex-shrink-0">&copy; 2026 TWETQ</span>
+        <span class="footer-legal flex-shrink-0">&copy; ${new Date().getFullYear()} TWETQ</span>
       </div>
       <small class="footer-disclaimer">\u672C\u7AD9\u8CC7\u6599\u4F86\u6E90\u70BA\u81FA\u7063\u8B49\u5238\u4EA4\u6613\u6240 OpenAPI、\u6AC3\u8CB7\u4E2D\u5FC3 OpenAPI。\u672C\u7AD9\u50C5\u4F9B\u500B\u4EBA\u5B78\u8853\u7814\u7A76\u8207 Podcast \u8108\u7D61\u6574\u7406\u4E4B\u975E\u71DF\u5229\u52A0\u503C\u4F7F\u7528，\u4E0D\u4FDD\u8B49\u8CC7\u6599\u4E4B\u7D55\u5C0D\u6B63\u78BA\u6027，\u4EA6\u4E0D\u69CB\u6210\u4EFB\u4F55\u6295\u8CC7\u5EFA\u8B70。</small>
     </footer>

@@ -8623,11 +8623,35 @@ function renderHomePage(latestData = null, episodes = []) {
     </div>`;
 }
 
+const PODCAST_HOME_CACHE_KEY = "tq:podcast-home";
+
+function readPodcastHomeCache() {
+  try {
+    const raw = localStorage.getItem(PODCAST_HOME_CACHE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === "object" ? parsed : null;
+  } catch (_) {
+    return null;
+  }
+}
+
+function writePodcastHomeCache(latest, episodes) {
+  try {
+    localStorage.setItem(PODCAST_HOME_CACHE_KEY, JSON.stringify({ latest, episodes }));
+  } catch (_) {}
+}
+
 async function runHome() {
   setLoading(true);
   errorSlot.innerHTML = "";
   liveSlot.innerHTML = "";
-  resultSlot.innerHTML = `<div class="panel-skeleton">讀取最新 Podcast...</div>`;
+  const cached = readPodcastHomeCache();
+  if (cached) {
+    renderHomePage(cached.latest || null, podcastEpisodeRows(cached.episodes || {}));
+  } else {
+    resultSlot.innerHTML = `<div class="panel-skeleton">讀取最新 Podcast...</div>`;
+  }
   try {
     const [latestResult, episodesResult] = await Promise.allSettled([
       loadPodcastLatest(false),
@@ -8640,6 +8664,9 @@ async function runHome() {
     const latest = latestResult.status === "fulfilled" ? latestResult.value : null;
     const episodes = episodesResult.status === "fulfilled" ? podcastEpisodeRows(episodesResult.value) : [];
     renderHomePage(latest, episodes);
+    if (latestResult.status === "fulfilled" && episodesResult.status === "fulfilled") {
+      writePodcastHomeCache(latest, episodesResult.value);
+    }
   } catch (error) {
     if (currentMode === "home") showRetryableLoadError("PODCAST 首頁資料", error);
   } finally {

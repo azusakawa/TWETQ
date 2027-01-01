@@ -36,9 +36,13 @@
       <footer class="footer-note">
         <div class="footer-inner">
           <span class="footer-brand"><strong>TWETQ</strong> Podcast 投資脈絡</span>
-          <span class="footer-legal">© 2026 TWETQ</span>
+          <span class="footer-legal" id="copyrightYear">© 2026 TWETQ</span>
         </div>
       </footer>
     </div>
+    <script>
+      const cy = document.getElementById("copyrightYear");
+      if (cy) cy.textContent = "© " + new Date().getFullYear() + " TWETQ";
+    </script>
   </body>
 </html>

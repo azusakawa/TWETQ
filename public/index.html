@@ -90,7 +90,7 @@
           <a href="/service" data-mode-link="service">服務條款</a>
           <a href="/disclaimer" data-mode-link="disclaimer">免責聲明</a>
         </nav>
-        <span class="footer-legal flex-shrink-0">&copy; 2026 TWETQ</span>
+        <span class="footer-legal flex-shrink-0" id="copyrightYear">&copy; 2026 TWETQ</span>
       </div>
       <small class="footer-disclaimer">本站資料來源為臺灣證券交易所 OpenAPI、櫃買中心 OpenAPI。本站僅供個人學術研究與 Podcast 脈絡整理之非營利加值使用，不保證資料之絕對正確性，亦不構成任何投資建議。</small>
     </footer>
@@ -104,5 +104,9 @@
     <script src="/vue-shell.js?v=20261118-nav-v1"></script>
     <script src="https://unpkg.com/lightweight-charts@5.2.0/dist/lightweight-charts.standalone.production.js"></script>
     <script src="/app.js?v=20261118-nav-v1"></script>
+    <script>
+      const cy = document.getElementById("copyrightYear");
+      if (cy) cy.textContent = "© " + new Date().getFullYear() + " TWETQ";
+    </script>
   </body>
 </html>

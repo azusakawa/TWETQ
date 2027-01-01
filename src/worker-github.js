@@ -1865,7 +1865,7 @@ function renderSeoLayout(request, options = {}) {
         <nav class="footer-links d-flex flex-wrap gap-2 gap-md-3" aria-label="頁尾導覽">
           <a href="/privacy" data-mode-link="privacy">隱私權政策</a><a href="/service" data-mode-link="service">服務條款</a><a href="/disclaimer" data-mode-link="disclaimer">免責聲明</a>
         </nav>
-        <span class="footer-legal flex-shrink-0">&copy; 2026 TWETQ</span>
+        <span class="footer-legal flex-shrink-0">&copy; ${new Date().getFullYear()} TWETQ</span>
       </div>
       <small class="footer-disclaimer">本站資料來源為臺灣證券交易所 OpenAPI、櫃買中心 OpenAPI。本站僅供個人學術研究與 Podcast 脈絡整理之非營利加值使用，不保證資料之絕對正確性，亦不構成任何投資建議。</small>
     </footer>
